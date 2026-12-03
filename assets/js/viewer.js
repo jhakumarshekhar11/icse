@@ -12,7 +12,9 @@
     title: $('vTitle'), sub: $('vSub'), page: $('vPage'), total: $('vTotal'), zoom: $('vZoom'),
     prev: $('vPrev'), next: $('vNext'), zin: $('vZin'), zout: $('vZout'), fit: $('vFit'),
     full: $('vFull'), close: $('vClose'), save: $('vSave'), share: $('vShare'),
-    report: $('vReport'), dl: $('vDl'), prog: $('vProg')
+    report: $('vReport'), dl: $('vDl'), prog: $('vProg'),
+    outlineBtn: $('vOutline'), outlinePanel: $('vOutlinePanel'), outlineClose: $('vOutlineClose'),
+    outlineList: $('vOutlineList'), outlineScrim: $('vOutlineScrim')
   };
 
   const MIN_SCALE = 0.3, MAX_SCALE = 6;
@@ -28,7 +30,8 @@
     pw: 595, ratio: 1.414, io: null, open: false, token: 0, fitMode: true,
     total: 0, locked: false, readyP: null, resolveReady: null,
     lastFocus: null, raf: 0, rerender: 0, saveTimer: 0, hideTimer: 0,
-    noSave: false   // set by dropProgress() when this paper was just removed from Continue, see flushPage()
+    noSave: false,  // set by dropProgress() when this paper was just removed from Continue, see flushPage()
+    outline: []     // chapter/section headings found in this PDF's own text, see scanOutline()
   };
   const App = () => window.App;
   // Pages an exam in progress allows on this paper (0 = all of them). The marking scheme stays out of reach.
@@ -54,6 +57,7 @@
     el.dl.setAttribute('download', App().fileName(res));
     el.report.href = App().reportHref(res);
     el.page.value = '1'; el.total.textContent = '–'; el.prog.style.width = '0';
+    S.outline = []; el.outlineList.innerHTML = ''; el.outlineBtn.hidden = true; closeOutlinePanel(true);
     syncSave();
     setStatus('loading', 'Loading');
     el.close.focus({ preventScroll: true });
@@ -88,6 +92,7 @@
       // Put focus on the page area so arrows, PageUp/PageDown, Space and Home/End scroll right away (Close is no longer the focus)
       if (!el.root.contains(document.activeElement) || document.activeElement === el.close) el.scroll.focus({ preventScroll: true });
       S.resolveReady(true);
+      scanOutline(token);   // background; populates the chapters sidebar if this PDF has one, no-ops otherwise
     } catch (err) {
       if (token !== S.token) return;
       if (S.resolveReady) S.resolveReady(false);
@@ -317,6 +322,7 @@
     el.prev.disabled = n <= 1; el.next.disabled = n >= S.n;
     clearTimeout(S.saveTimer);
     S.saveTimer = setTimeout(flushPage, 350);
+    updateOutlineActive();
   }
   function flushPage() {
     if (!S.res || !S.n) return;
@@ -446,6 +452,142 @@
   };
   el.scroll.addEventListener('touchend', endTouch, { passive: true });
   el.scroll.addEventListener('touchcancel', () => { if (pinch) { el.pages.style.transform = ''; pinch = null; } swipe = null; }, { passive: true });
+
+  /* ---------- chapters/sections sidebar ----------
+     Many chapterwise question banks print "Chapter N: Title" at the top of each chapter and
+     "A. Multiple Choice Questions" / "B. Short Questions" / "C. Long Questions" at the top of each part,
+     right in the page text \u2014 the same text a reader sees, not hidden metadata. There's no PDF bookmark
+     panel backing this, so the sidebar is built by reading each page's own text for those lines instead.
+     This means it needs no admin setup per resource: any PDF with that structure gets the sidebar, anything
+     else (a normal single paper) finds nothing and never shows the toggle at all. */
+  // A real table-of-contents page lists these same headings again with a dotted leader and a page number
+  // ("Section 1: Composition ...................... 4") \u2014 never seen in a real in-body heading, so this
+  // is a reliable way to ignore the TOC page without having to guess it apart any other way.
+  const DOT_LEADER_RE = /\.{4,}\s*\d+\s*$/;
+  // Top-level ("chapter") headings seen across banks so far: "Chapter N: Title" and "Section N: Title
+  // (Question N)". Add another alternative here for any other bank that titles its top level differently.
+  const CH_RE = /^(?:Chapter|Section)\s+\d+\s*[:.]\s*\S.*$/i;
+  // Sub-headings come in two shapes: a fixed, short vocabulary ("A. Multiple Choice Questions" / "B. Short
+  // Questions" / "C. Long Questions", where the label is just that exact phrase), and free text numbered
+  // "N.M Title" (e.g. "1.1 ICSE 2026 Board Examination"), where a trailing paper code and mark allocation
+  // printed on the same line ("T26 011 \u00b7 [20 Marks]") is stripped back off for the sidebar label.
+  const FIXED_SEC_RE = /^[ABC]\.\s*(Multiple Choice Questions|Short Questions|Long Questions)\b/i;
+  const NUMBERED_SEC_RE = /^\d+\.\d+\s+\S.*$/;
+  const trimTrailingCode = (s) => s.replace(/\s*T\d{2}\s*\d{3}(?:\s*[\u2013-]\s*SPECIMEN)?\s*(?:\u00b7.*)?$/i, '').trim();
+
+  // pdf.js reports text as individual positioned runs, not lines. Group runs that share a y-position (a
+  // visual line) and put them back in left-to-right order, so the heading patterns above can match normally.
+  function groupLines(items) {
+    const rows = [];
+    for (const it of items) {
+      if (!it.str || !it.str.trim()) continue;
+      const y = it.transform[5];
+      let row = null;
+      for (let i = rows.length - 1; i >= 0; i--) { if (Math.abs(rows[i].y - y) < 2) { row = rows[i]; break; } }
+      if (!row) { row = { y, parts: [] }; rows.push(row); }
+      row.parts.push({ x: it.transform[4], s: it.str });
+    }
+    rows.sort((a, b) => b.y - a.y);   // PDF space: y increases upward, so top of page first
+    return rows.map((r) => r.parts.sort((a, b) => a.x - b.x).map((p) => p.s).join('').replace(/\s+/g, ' ').trim());
+  }
+
+  async function scanOutline(token) {
+    if (!S.doc || !S.n) return;
+    const flat = [];
+    for (let p = 1; p <= S.n; p++) {
+      if (token !== S.token) return;   // a different document was opened meanwhile; drop this scan
+      let tc;
+      try { tc = await (await S.doc.getPage(p)).getTextContent(); } catch { continue; }
+      for (const line of groupLines(tc.items)) {
+        if (!line || DOT_LEADER_RE.test(line)) continue;
+        if (CH_RE.test(line)) { flat.push({ type: 'chapter', page: p, label: line }); continue; }
+        const m = FIXED_SEC_RE.exec(line);
+        if (m) { flat.push({ type: 'section', page: p, label: m[1] }); continue; }
+        if (NUMBERED_SEC_RE.test(line)) flat.push({ type: 'section', page: p, label: trimTrailingCode(line) });
+      }
+    }
+    if (token !== S.token) return;
+    // Some banks list all their chapters again on a cover/intro page (e.g. "Chapters Covered"), in the same
+    // "Chapter N: Title" wording as the real heading \u2014 which would otherwise show up as duplicate entries
+    // all pointing at page 1. A real chapter heading stands alone at the top of its own page; a summary
+    // list produces several chapter matches on one page. So: drop chapter matches from any page that
+    // produced more than one, keeping the once-per-page real headings.
+    const perPage = new Map();
+    flat.forEach((item) => { if (item.type === 'chapter') perPage.set(item.page, (perPage.get(item.page) || 0) + 1); });
+    S.outline = flat.filter((item) => item.type !== 'chapter' || perPage.get(item.page) === 1);
+    renderOutline();
+  }
+
+  function renderOutline() {
+    const list = el.outlineList;
+    list.innerHTML = '';
+    el.outlineBtn.hidden = !S.outline.length;
+    if (!S.outline.length) { closeOutlinePanel(true); return; }
+    let group = null;
+    S.outline.forEach((item) => {
+      if (item.type === 'chapter') {
+        const row = document.createElement('div'); row.className = 'vo-ch'; row.dataset.page = item.page;
+
+        const chRow = document.createElement('div'); chRow.className = 'vo-ch-row';
+        const main = document.createElement('button'); main.type = 'button'; main.className = 'vo-ch-main';
+        const span = document.createElement('span'); span.textContent = item.label; main.appendChild(span);
+        main.addEventListener('click', () => { goTo(item.page); closeOnNarrow(); });
+
+        const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'vo-ch-toggle'; toggle.setAttribute('aria-label', 'Expand');
+        toggle.innerHTML = '<svg class="ic"><use href="#i-right"/></svg>';
+        toggle.addEventListener('click', (e) => { e.stopPropagation(); row.classList.toggle('open'); });
+
+        chRow.append(main, toggle);
+        group = document.createElement('div'); group.className = 'vo-sub';
+        row.append(chRow, group);
+        list.appendChild(row);
+      } else if (group) {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = item.label; b.dataset.page = item.page;
+        b.addEventListener('click', () => { goTo(item.page); closeOnNarrow(); });
+        group.appendChild(b);
+      }
+    });
+    updateOutlineActive();
+  }
+
+  function updateOutlineActive(reveal) {
+    if (!S.outline.length) return;
+    let chPage = null, secPage = null;
+    for (const item of S.outline) {
+      if (item.page > S.cur) break;
+      if (item.type === 'chapter') { chPage = item.page; secPage = null; } else secPage = item.page;
+    }
+    el.outlineList.querySelectorAll('.cur').forEach((n) => n.classList.remove('cur'));
+    if (chPage == null) return;
+    const chEl = [...el.outlineList.children].find((n) => Number(n.dataset.page) === chPage);
+    if (!chEl) return;
+    chEl.querySelector('.vo-ch-row').classList.add('cur');
+    chEl.classList.add('open');
+    let active = chEl;
+    if (secPage != null) {
+      const secEl = [...chEl.querySelectorAll('.vo-sub button')].find((b) => Number(b.dataset.page) === secPage);
+      if (secEl) { secEl.classList.add('cur'); active = secEl; }
+    }
+    if (reveal) active.scrollIntoView({ block: 'center' });
+  }
+
+  const narrow = () => matchMedia('(max-width: 760px)').matches;
+  function closeOnNarrow() { if (narrow()) closeOutlinePanel(); }
+  function openOutlinePanel() {
+    el.outlinePanel.hidden = false; el.outlineScrim.hidden = false;
+    requestAnimationFrame(() => { el.outlinePanel.classList.add('on'); el.outlineScrim.classList.add('on'); });
+    el.outlineBtn.setAttribute('aria-pressed', 'true');
+    updateOutlineActive(true);
+  }
+  function closeOutlinePanel(instant) {
+    el.outlineBtn.setAttribute('aria-pressed', 'false');
+    el.outlinePanel.classList.remove('on'); el.outlineScrim.classList.remove('on');
+    const hide = () => { el.outlinePanel.hidden = true; el.outlineScrim.hidden = true; };
+    if (instant || reduced) hide(); else setTimeout(hide, 220);
+  }
+  el.outlineBtn.addEventListener('click', () => (el.outlinePanel.hidden ? openOutlinePanel() : closeOutlinePanel()));
+  el.outlineClose.addEventListener('click', () => closeOutlinePanel());
+  el.outlineScrim.addEventListener('click', () => closeOutlinePanel());
 
   /* ---------- toolbar wiring ---------- */
   el.close.addEventListener('click', () => App().closeReader());
