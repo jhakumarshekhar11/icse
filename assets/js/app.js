@@ -28,7 +28,7 @@
   const state = {
     res: [], byId: new Map(), subjects: new Map(), types: [],
     q: '', rest: '', auto: {}, cls: [], subject: [], type: [], year: [], sort: 'year', savedOnly: false, tier: [],
-    saved: new Set(store.get('icse:saved', [])), live: {}, shareFor: null, pushed: false
+    saved: new Set(store.get('icse:saved', [])), live: {}, liveOpens: {}, liveExams: {}, shareFor: null, pushed: false
   };
 
   /* ---------- helpers ---------- */
@@ -36,6 +36,8 @@
   const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const icon = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
   const dlCount = (r) => (r.downloads || 0) + (state.live[r.id] || 0);
+  const openCount = (r) => (r.opens || 0) + (state.liveOpens[r.id] || 0);
+  const examCount = (r) => (r.examsTaken || 0) + (state.liveExams[r.id] || 0);
   const fmtCount = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'k' : String(n));
   const fmtSize = (kb) => (kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB');
   const daysAgo = (r) => Math.floor((Date.now() - r._date) / 864e5);
@@ -226,6 +228,10 @@
 
   function cardHtml(r) {
     const saved = state.saved.has(r.id);
+    const meta = [`Class ${esc(r.class)} \u00b7 ${esc(r.year)}`];
+    if (r.codes && r.codes.length) meta.push('Code ' + esc(r.codes.join(', ')));
+    if (r.pages) meta.push(plural(r.pages, 'page'));
+    if (r.size_kb) meta.push(fmtSize(r.size_kb));
     return `
     <article class="card glass gh" style="--accent:${esc(r.accent)}" data-id="${esc(r.id)}">
       <button class="ib corner ${saved ? 'saved' : ''}" data-act="save" aria-pressed="${saved}" aria-label="${saved ? 'Remove bookmark' : 'Save to bookmarks'}" title="Bookmark">${icon('bookmark')}</button>
@@ -234,12 +240,11 @@
       </div>
       <h3><a href="${esc(readHref(r))}" data-act="read" tabindex="-1">${esc(r.title)}</a></h3>
       <p class="desc">${esc(r.description || '')}</p>
-      <div class="facts">
-        <span>Class ${esc(r.class)}, ${esc(r.year)}</span>
-        ${r.codes && r.codes.length ? `<span>Code ${esc(r.codes.join(', '))}</span>` : ''}
-        ${r.pages ? `<span>${plural(r.pages, 'page')}</span>` : ''}
-        ${r.size_kb ? `<span>${fmtSize(r.size_kb)}</span>` : ''}
-        <span><span data-count="${esc(r.id)}">${fmtCount(dlCount(r))}</span> downloads</span>
+      <p class="meta">${meta.join(' \u00b7 ')}</p>
+      <div class="stats">
+        <span class="stat" title="People who've opened this paper"><svg class="ic"><use href="#i-eye"/></svg><span data-count-open="${esc(r.id)}">${fmtCount(openCount(r))}</span></span>
+        <span class="stat" title="Downloads"><svg class="ic"><use href="#i-download"/></svg><span data-count="${esc(r.id)}">${fmtCount(dlCount(r))}</span></span>
+        ${examOk(r) ? `<span class="stat" title="People who've taken the timed exam"><svg class="ic"><use href="#i-timer"/></svg><span data-count-exam="${esc(r.id)}">${fmtCount(examCount(r))}</span></span>` : ''}
       </div>
       <div class="acts">
         <a class="btn" href="${esc(readHref(r))}" data-act="read" aria-label="Read ${esc(r.title)}">${icon('read')}Read</a>
@@ -401,6 +406,12 @@
     document.querySelectorAll('[data-count]').forEach((n) => {
       const r = state.byId.get(n.dataset.count); if (r) n.textContent = fmtCount(dlCount(r));
     });
+    document.querySelectorAll('[data-count-open]').forEach((n) => {
+      const r = state.byId.get(n.dataset.countOpen); if (r) n.textContent = fmtCount(openCount(r));
+    });
+    document.querySelectorAll('[data-count-exam]').forEach((n) => {
+      const r = state.byId.get(n.dataset.countExam); if (r) n.textContent = fmtCount(examCount(r));
+    });
   }
 
   /* ---------- bookmarks ---------- */
@@ -437,27 +448,50 @@
     if (state.sort === 'tier' && state.byId.size) renderGrid();
     else refreshCounts();
   }
-  async function loadCounts() {
+  // Shared by all three counters (downloads, opens, exam starts): each lands in its own state slot and its
+  // own cache key, independently, so one being slow or unreachable doesn't hold up the others.
+  async function loadCountKind(stateKey, collection, cacheKey) {
     const c = CFG.counter, C = window.ICSE_COUNTER;
     if (!c || !c.enabled || !C || !C.ready()) return;
-    const cache = store.get('icse:counts2', null);
-    if (cache && Date.now() - cache.t < (c.cacheMinutes || 10) * 6e4) { state.live = cache.v; afterCounts(); return; }
-    const v = await C.fetchAll();            // one request for every paper; null if it failed
-    if (v) { state.live = v; store.set('icse:counts2', { t: Date.now(), v }); }
-    else if (cache) state.live = cache.v;    // keep the last good numbers instead of dropping to 0
+    const cache = store.get(cacheKey, null);
+    if (cache && Date.now() - cache.t < (c.cacheMinutes || 10) * 6e4) { state[stateKey] = cache.v; afterCounts(); return; }
+    const v = await C.fetchAll(collection);  // one request for every paper; null if it failed
+    if (v) { state[stateKey] = v; store.set(cacheKey, { t: Date.now(), v }); }
+    else if (cache) state[stateKey] = cache.v;    // keep the last good numbers instead of dropping to 0
     afterCounts();
   }
-  // Every click on a Download button counts: the number on screen goes up at once, and the saved copy of the counts follows.
+  function loadCounts() {
+    const c = CFG.counter || {};
+    loadCountKind('live', c.collection, 'icse:counts2');
+    loadCountKind('liveOpens', c.opensCollection, 'icse:countsOpens');
+    loadCountKind('liveExams', c.examsCollection, 'icse:countsExams');
+  }
+  // Opens and exam starts count people, not events: counted once per paper per browser (ever, not
+  // time-limited), so a student re-reading the same paper 20 times during revision doesn't make it look
+  // like 20 different people opened it. Downloads stay a plain click counter — each one is a real,
+  // one-off action — so it isn't deduplicated this way.
+  function onceEver(key, rid) {
+    const seen = store.get(key, []);
+    if (seen.includes(rid)) return false;
+    seen.push(rid); store.set(key, seen);
+    return true;
+  }
+  // Shared by all three counted actions: sends the hit to Firestore (if the counter is on) and bumps this
+  // device's own number right away, both on screen and in the cache, rather than waiting for the next fetch.
+  function hitCounter(stateKey, collection, rid) {
+    const c = CFG.counter;
+    if (!c || !c.enabled || !window.ICSE_COUNTER || !window.ICSE_COUNTER.ready() || !rid) return;
+    window.ICSE_COUNTER.hit(rid, collection);
+    state[stateKey][rid] = (state[stateKey][rid] || 0) + 1;
+    const cacheKey = stateKey === 'live' ? 'icse:counts2' : stateKey === 'liveOpens' ? 'icse:countsOpens' : 'icse:countsExams';
+    const cache = store.get(cacheKey, null);
+    if (cache && cache.v) { cache.v[rid] = (cache.v[rid] || 0) + 1; store.set(cacheKey, cache); }
+    refreshCounts();
+  }
+  // Every click on a Download button counts.
   function download(r) {
     toast('Download started');
-    const c = CFG.counter;
-    if (c && c.enabled && window.ICSE_COUNTER && window.ICSE_COUNTER.ready()) {
-      window.ICSE_COUNTER.hit(r.id);
-      state.live[r.id] = (state.live[r.id] || 0) + 1;
-      const cache = store.get('icse:counts2', null);
-      if (cache && cache.v) { cache.v[r.id] = (cache.v[r.id] || 0) + 1; store.set('icse:counts2', cache); }
-      refreshCounts();
-    }
+    hitCounter('live', (CFG.counter || {}).collection, r.id);
   }
 
   /* ---------- report + share ---------- */
@@ -528,8 +562,13 @@
     page ? u.searchParams.set('page', page) : u.searchParams.delete('page');
     if (!Viewer.isOpen()) { history.pushState({ reader: true }, '', u); state.pushed = true; }
     else history.replaceState(history.state, '', u);
+    if (onceEver('icse:openedIds', r.id)) hitCounter('liveOpens', (CFG.counter || {}).opensCollection, r.id);
     Viewer.open(r, page);
     if (exam && window.Exam) Exam.prompt(r);
+  }
+  // Called by Exam.begin() once a timed exam genuinely starts (not just the setup dialog opening).
+  function examStarted(rid) {
+    if (onceEver('icse:examIds', rid)) hitCounter('liveExams', (CFG.counter || {}).examsCollection, rid);
   }
   // While a timed exam is running on this paper, closing asks for confirmation first.
   // Otherwise, if closing lands on the paper's last page for the first time, Account asks whether to drop
@@ -796,7 +835,7 @@
   // Public hooks used by viewer.js
   window.App = {
     fileName, reportHref, download, toggleSave, isSaved, share, closeReader, pageChanged, toast, openReader,
-    applySaved, applyPrefs,
+    applySaved, applyPrefs, examStarted,
     byId: (id) => state.byId.get(id),
     all: () => state.res,   // full resource list, for compare.js's search picker
     shareOpen: () => !el.dlg.hidden || !!(window.Exam && Exam.dialogOpen())

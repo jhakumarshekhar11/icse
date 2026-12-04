@@ -455,7 +455,8 @@
         <div class="tags"><span class="sj"><i class="dot"></i>${esc(s ? s.name : 'Subject')}</span><span class="ty">${esc(v.type || 'Type')}</span>${isNewB ? '<span class="badge new">New</span>' : ''}${(() => { const t = CFG.tierOf({ tier: v.tier }, (res && dlTotal(res)) || 0); return t ? `<span class="badge pop t-${esc(t.id)}">${esc(t.name)}</span>` : ''; })()}</div>
         <h3><a>${esc(v.title || 'Untitled resource')}</a></h3>
         <p class="desc">${esc(v.description || 'Your description appears here.')}</p>
-        <div class="facts"><span>Class ${esc(v.cls)}, ${isNaN(v.year) ? 'year' : v.year}</span>${s && codeText(s) ? `<span>Code ${esc(codeText(s))}</span>` : ''}${pages ? `<span>${plural(pages, 'page')}</span>` : ''}${size ? `<span>${fmtSize(size)}</span>` : ''}<span>${fmtCount(res ? dlTotal(res) : 0)} downloads</span></div>
+        <p class="meta">Class ${esc(v.cls)} \u00b7 ${isNaN(v.year) ? 'year' : v.year}${s && codeText(s) ? ' \u00b7 Code ' + esc(codeText(s)) : ''}${pages ? ' \u00b7 ' + plural(pages, 'page') : ''}${size ? ' \u00b7 ' + fmtSize(size) : ''}</p>
+        <div class="stats"><span class="stat" title="Downloaded"><svg class="ic"><use href="#i-download"/></svg>${fmtCount(res ? dlTotal(res) : 0)}</span></div>
         <div class="acts"><span class="btn">${icon('read')}Read</span><span class="btn btn-primary">${icon('download')}Download</span></div>
       </article>`;
     }

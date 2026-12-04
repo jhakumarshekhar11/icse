@@ -42,14 +42,17 @@ window.ICSE_CONFIG = {
     { id: "loop", name: "while(true) { Centum(); }", min: 200, color: "#FF3131", note: "An infinite loop of absolute academic perfection that can never be stopped.", code: true }
   ],
 
-  // Download counter. All counts live in ONE Cloud Firestore document (default stats/downloads) as
-  // { "<paper id>": number, ... }, see assets/js/counter.js and firestore.rules.counter. Loading the counts
-  // costs one read. Counts in resources.json are used as the starting value, and live clicks are added on top.
-  // If Firebase is not set up or unreachable the site still works and just shows the starting numbers.
-  // Set enabled to false to turn it off completely.
+  // Counters (downloads, opens, timed exams started). Each is kept in your Firebase project (Cloud
+  // Firestore), one document per paper in its own collection: <collection>/<paper id> = { n: count }, see
+  // assets/js/counter.js and "Counter rules" in README. Counts in resources.json (downloads, opens,
+  // examsTaken) are used as the starting value, and live activity is added on top. If Firebase is not set
+  // up or unreachable the site still works and just shows the starting numbers. Set enabled to false to
+  // turn all three off completely.
   counter: {
     enabled: true,
-    doc: "stats/downloads",    // the single document that holds every paper's count
+    collection: "downloads",       // a paper's Download button was clicked
+    opensCollection: "opens",      // a paper was opened in the reader, any way (card, exam, deep link)
+    examsCollection: "exam_starts", // a timed exam actually started on a paper (not just the setup dialog opened)
     cacheMinutes: 10
   },
 

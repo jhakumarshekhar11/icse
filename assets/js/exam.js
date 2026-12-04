@@ -383,7 +383,7 @@
 
   /* ---------- start ---------- */
   // Timed exam mode needs a free account (so history and scores aren't lost the moment the browser forgets
-  // them). Only enforced on deployments that actually have accounts turned on (root.Account exists) \u2014
+  // them). Only enforced on deployments that actually have accounts turned on (root.Account exists) —
   // on a site with no Firebase config there's nowhere to sign up, so exam mode stays open to everyone there.
   function openExamGate(res) {
     openDialog((card) => {
@@ -573,6 +573,7 @@
     S = makeSession(res, { writingMin, readingMin, total, scale: debugScale() }, Date.now());
     S.lockFrom = lockFrom >= 2 ? lockFrom : 0;   // first page of the marking scheme, hidden until the exam ends
     away = null; last = 0;
+    if (root.App && root.App.examStarted) root.App.examStarted(res.id);   // counts people who've taken this paper's timed exam
     save(); closeDialog(); refresh();
     primed = true; beep();   // exam start
     toast(readingMin ? 'Reading time started' : 'Exam started. Good luck!');

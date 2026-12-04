@@ -38,7 +38,7 @@ Read every PDF in the browser, run a timed exam on any paper, and manage it all 
 | **Sorting:** Latest year (default, newest year first), Oldest added, Most downloaded. | **Every change is one Git commit**, so Cloudflare Pages redeploys on its own and Undo is one click. |
 | **In-page PDF reader** with zoom, page jump, fullscreen, pinch and swipe. A chapterwise question bank also gets a collapsible **Contents** sidebar, built automatically from its own text. | **SEO built at deploy time:** a page for every subject, type, year and paper, plus a sitemap. |
 | **Timed exams** with reading time, a countdown, a beep, History and scores. The marking scheme stays hidden until time is up. | **Per-subject exam defaults** for writing time and total marks, editable in the admin. |
-| **Bookmarks, share links, QR codes, WhatsApp share** and a "Report an error" button. **Optional accounts** (email or Google) sync bookmarks, history, progress and theme, with a "Continue where you left off" row. | **Download counter** kept in your own Firebase project (one Firestore document). |
+| **Bookmarks, share links, QR codes, WhatsApp share** and a "Report an error" button. **Optional accounts** (email or Google) sync bookmarks, history, progress and theme, with a "Continue where you left off" row. | **Opens, downloads and timed-exam-starts counters**, each kept in your own Firebase project (one Firestore document per paper per count), shown as icon-led numbers on the card. |
 | **Countdown to ICSE 2027**, read from the server clock, so a wrong phone clock cannot change it. | **Light and dark mode** on the site and the admin. They follow the device until you pick one. |
 
 ### Chapters sidebar in the reader
@@ -338,7 +338,7 @@ for (const r of list) {
 | `reportEmail` | Where "Report an error" emails go. |
 | `newDays` | A resource is **New** for this many days. |
 | `tiers` | Download badges, lowest first: `id`, `name`, `min` (downloads). Default: sixteen tiers from The Null Pointer (5+) to while(true) { Centum(); } (200+). A card shows only the highest tier it has reached; each tier has a colour and a tooltip. |
-| `counter` | Download counter: `enabled`, `doc` (the Firestore document, default `stats/downloads`), `cacheMinutes`, `shards`. Needs the rules in `firestore.rules.counter`. Failed counts are retried 3 times. If counts still go missing in busy periods (exam season), set `shards` to e.g. 5 and allow the extra documents `stats/downloads-1` to `stats/downloads-4` in the same rules (copy the rule for `stats/downloads` to `match /stats/{doc}` limited to those names). With `shards: 1` nothing changes. |
+| `counter` | The three counts on a card: `enabled` (on/off for all three), `collection` (downloads, default `"downloads"`), `opensCollection` (reader opens, default `"opens"`), `examsCollection` (timed exam starts, default `"exam_starts"`), `cacheMinutes`. Each is a Firestore collection with one document per paper (`<collection>/<paper id> = { n: count }`), see `assets/js/counter.js`. Needs matching Firestore security rules (see "Counter rules" below). Failed writes are retried 3 times. |
 | `subjectOrder` | Order of subjects (by id) when no filter or search is active. |
 | `quickSearches` | The suggestion chips under the search bar. |
 | `exam.types` | Types that get a timed exam. |
@@ -390,7 +390,8 @@ The countdown reads the **server's** clock from the response headers, then ticks
 | `subject`, `type`, `class`, `year` | `subject` and `type` must exist in the lists above. |
 | `file`, `pages`, `size_kb` | The PDF path, and facts shown on the card. |
 | `added`, `updated` | `YYYY-MM-DD`. `added` drives the New badge and the Just added row. |
-| `downloads`, `tier` | Starting count. `"tier": "hot"` (an id from `tiers`) sets the lowest badge the paper can show; it still moves up as downloads grow. The old `"popular": true` counts as the first tier and is replaced by `tier` the next time the paper is saved in the admin. |
+| `downloads`, `tier` | Starting download count. `"tier": "hot"` (an id from `tiers`) sets the lowest badge the paper can show; it still moves up as downloads grow. The old `"popular": true` counts as the first tier and is replaced by `tier` the next time the paper is saved in the admin. |
+| `opens`, `examsTaken` | Starting counts for the other two numbers on the card: `opens` is people who've opened the paper in the reader, `examsTaken` is people who've started a timed exam on it. Optional, same treatment as `downloads` \u2014 default to 0, no admin field to set them from, edit the JSON directly if a paper needs a starting number (e.g. counts carried over from elsewhere). |
 | `draft` | `true` hides it from the public site. |
 | `rev` | Bumped when the PDF is replaced. |
 | `description`, `tags` | A line for the card, and words that make search find it. |
@@ -458,6 +459,40 @@ It uses **Firebase Authentication** and **Cloud Firestore** (free Spark plan is 
 
 While `apiKey` is empty, no account button appears and nothing changes.
 
+### Counter rules
+
+What each count means: **Downloads** is every click of the Download button \u2014 a plain, uncapped count of
+that action, same as before. **Opens** and **timed exams taken** instead count people, not events, so
+re-reading the same paper or looking at the exam setup dialog again doesn't inflate the number: each is
+counted at most once per paper per browser (remembered locally, not time-limited), the first time that
+paper is opened in the reader, or the first time a timed exam genuinely starts on it (clicking "Timed exam"
+and then cancelling out of the setup dialog doesn't count; only `Exam.begin()` actually starting the timer
+does). A different browser, device, or a cleared site data counts as a new person.
+
+The three counts on a card (opens, downloads, timed exams taken) each live in their own Firestore
+collection, one document per paper (see `counter` in `assets/js/config.js` and `assets/js/counter.js`).
+These are public counters with no sign-in, so the rules only need to let anyone read them and increment
+them by exactly 1 \u2014 never set them to an arbitrary number, never touch any other field. Add this alongside
+the accounts rules in the same Firestore **Rules** tab, adjusting the three collection names if you changed
+them from the defaults:
+
+```
+match /{col}/{id} {
+  allow get, list: if col in ['downloads', 'opens', 'exam_starts'];
+  allow create: if col in ['downloads', 'opens', 'exam_starts']
+    && request.resource.data.keys().hasOnly(['n'])
+    && request.resource.data.n is int && request.resource.data.n == 1;
+  allow update: if col in ['downloads', 'opens', 'exam_starts']
+    && request.resource.data.keys().hasOnly(['n'])
+    && request.resource.data.n is int && request.resource.data.n == resource.data.n + 1;
+}
+```
+
+Without these rules the counts on a card stay at their starting number forever (whatever `downloads`,
+`opens` and `examsTaken` say in `data/resources.json`, usually 0) \u2014 the site still works fine either way,
+it just never counts anything. Counts are public and have no sign-in behind them, so like any client-side
+counter they can be inflated by someone determined to; treat them as a rough guide, not an audited figure.
+
 ### Keeping the keys out of Git (optional)
 
 On Cloudflare Pages, add environment variables `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID` and `FIREBASE_APP_ID` on the Pages project. The build command (`node scripts/write-firebase-config.js && node scripts/build-seo.js`) writes them into `firebase-config.js` at build time. Leave the committed file empty. This only keeps them out of the repository: a Firebase web key is always visible in the browser, so protect it with the key restrictions and Firestore rules described above.
@@ -521,7 +556,7 @@ node scripts/check-links.js      # every PDF path in resources.json exists, no d
 | WhatsApp shows no share image | Check `/assets/og.jpg` opens in a browser, then refresh the preview with the Facebook Sharing Debugger. |
 | "Timed exam" start dialog says it could not check for a marking scheme | The PDF loaded slowly or failed. Set `msFrom` on the paper by hand. |
 | Wrong time or marks in an exam | Set `minutes` and `marks` on the paper (admin Edit sheet), or fix the subject defaults. |
-| Download counts stay at the starting number | Firebase is not set up, the rules from `firestore.rules.counter` are not published, or Firestore is unreachable. Press F12, Network, and look at the request to `firestore.googleapis.com` (a 403 means the rules). The site still works. Counts are public and can be inflated, so treat them as a rough guide. |
+| A card's counts stay at the starting number | Firebase is not set up, the "Counter rules" above are not published, or Firestore is unreachable. Press F12, Network, and look at the request to `firestore.googleapis.com` (a 403 means the rules). The site still works. Counts are public and can be inflated, so treat them as a rough guide. |
 | "This website address is not allowed yet" when signing in | Add the domain under Firebase, Authentication, Settings, Authorized domains. |
 | "This sign-in method is not turned on yet" | Enable Email/Password and Google under Authentication, Sign-in method. |
 | Menu says "Sync is paused" | Create the Firestore database and publish `firestore.rules` (the newest version). Press F12, Console, for the exact reason. Data stays on the device meanwhile. |
