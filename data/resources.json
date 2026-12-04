@@ -5136,6 +5136,38 @@
       "minutes": 120,
       "marks": 100,
       "msFrom": 11
+    },
+    {
+      "id": "robotics-ai-2027-specimen-paper",
+      "title": "ICSE SPECIMEN 2027 Robotics & AI",
+      "subject": "robotics-ai",
+      "class": "X",
+      "type": "Specimen Papers",
+      "year": 2027,
+      "file": "/pdfs/robotics-ai-2027-specimen-paper.pdf",
+      "pages": 23,
+      "size_kb": 360,
+      "added": "2026-12-04",
+      "updated": "2026-12-04",
+      "downloads": 0,
+      "description": "Specimen paper of Robotics & AI 2027. Covers force, agriculture, email and string.",
+      "tags": [
+        "data",
+        "understanding",
+        "machine learning",
+        "force",
+        "agriculture",
+        "email",
+        "string",
+        "system",
+        "robot",
+        "manufacturing industries",
+        "gear ratio",
+        "minimal human intervention"
+      ],
+      "minutes": 120,
+      "marks": 100,
+      "msFrom": 14
     }
   ],
   "examDefaults": {
