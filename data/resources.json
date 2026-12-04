@@ -83,6 +83,12 @@
       "accent": "#b7410e",
       "code": "871",
       "altCode": "EAS"
+    },
+    {
+      "id": "robotics-ai",
+      "name": "Robotics & AI",
+      "accent": "#f0abfc",
+      "code": "66"
     }
   ],
   "types": [
