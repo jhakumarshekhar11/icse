@@ -5243,7 +5243,9 @@
   "examDefaults": {
     "marks": {
       "computer": 100,
-      "economics": 100
+      "economics": 100,
+      "robotics-ai": 100,
+      "physical-education": 100
     }
   }
 }
