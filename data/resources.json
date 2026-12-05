@@ -5331,6 +5331,38 @@
       ],
       "minutes": 120,
       "marks": 100
+    },
+    {
+      "id": "physical-education-2025-specimen-paper",
+      "title": "ICSE SPECIMEN 2025 Physical Education",
+      "subject": "physical-education",
+      "class": "X",
+      "type": "Specimen Papers",
+      "year": 2025,
+      "file": "/pdfs/physical-education-2025-specimen-paper.pdf",
+      "pages": 34,
+      "size_kb": 1806,
+      "added": "2026-12-05",
+      "updated": "2026-12-05",
+      "downloads": 0,
+      "description": "Specimen paper of Physical Education 2025.",
+      "tags": [
+        "ball",
+        "player",
+        "understanding",
+        "line",
+        "team",
+        "recall",
+        "play",
+        "game",
+        "goal",
+        "court",
+        "pass",
+        "field"
+      ],
+      "minutes": 120,
+      "marks": 100,
+      "msFrom": 18
     }
   ],
   "examDefaults": {
