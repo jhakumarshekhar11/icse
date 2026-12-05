@@ -5269,6 +5269,37 @@
       ],
       "minutes": 120,
       "marks": 100
+    },
+    {
+      "id": "physical-education-2025-previous-year-paper",
+      "title": "ICSE 2025 Physical Education",
+      "subject": "physical-education",
+      "class": "X",
+      "type": "Previous Year Papers",
+      "year": 2025,
+      "file": "/pdfs/physical-education-2025-previous-year-paper.pdf",
+      "pages": 20,
+      "size_kb": 519,
+      "added": "2026-12-05",
+      "updated": "2026-12-05",
+      "downloads": 0,
+      "description": "PYQ of Physical Education 2025.",
+      "tags": [
+        "ball",
+        "gabbar sharma",
+        "team",
+        "sports",
+        "yard circle",
+        "basketball",
+        "line",
+        "game",
+        "terms",
+        "hockey",
+        "referee",
+        "training"
+      ],
+      "minutes": 120,
+      "marks": 100
     }
   ],
   "examDefaults": {
