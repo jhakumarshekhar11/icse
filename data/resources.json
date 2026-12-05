@@ -5169,6 +5169,37 @@
       "minutes": 120,
       "marks": 100,
       "msFrom": 14
+    },
+    {
+      "id": "robotics-ai-2025-previous-year-paper",
+      "title": "ICSE 2025 Robotics & AI",
+      "subject": "robotics-ai",
+      "class": "X",
+      "type": "Previous Year Papers",
+      "year": 2025,
+      "file": "/pdfs/robotics-ai-2025-previous-year-paper.pdf",
+      "pages": 11,
+      "size_kb": 267,
+      "added": "2026-12-05",
+      "updated": "2026-12-05",
+      "downloads": 0,
+      "description": "PYQ of Robotics & AI 2025.",
+      "tags": [
+        "string",
+        "python program",
+        "level programming language",
+        "intelligence project cycle",
+        "sensor",
+        "python code",
+        "artificial intelligence",
+        "print",
+        "data",
+        "gears",
+        "make decisions",
+        "tuple"
+      ],
+      "minutes": 120,
+      "marks": 100
     }
   ],
   "examDefaults": {
