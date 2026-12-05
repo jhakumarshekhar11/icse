@@ -5366,6 +5366,9 @@
     }
   ],
   "examDefaults": {
+    "minutes": {
+      "physical-education": 120
+    },
     "marks": {
       "computer": 100,
       "economics": 100,
