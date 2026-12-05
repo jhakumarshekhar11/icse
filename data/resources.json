@@ -5238,6 +5238,37 @@
       ],
       "minutes": 120,
       "marks": 100
+    },
+    {
+      "id": "physical-education-2026-previous-year-paper",
+      "title": "ICSE 2026 Physical Education",
+      "subject": "physical-education",
+      "class": "X",
+      "type": "Previous Year Papers",
+      "year": 2026,
+      "file": "/pdfs/physical-education-2026-previous-year-paper.pdf",
+      "pages": 19,
+      "size_kb": 415,
+      "added": "2026-12-05",
+      "updated": "2026-12-05",
+      "downloads": 0,
+      "description": "PYQ of Physical Education 2026.",
+      "tags": [
+        "terms related",
+        "game",
+        "ball",
+        "badminton",
+        "hockey",
+        "basketball",
+        "body",
+        "full form",
+        "cricket",
+        "training",
+        "principle",
+        "volleyball"
+      ],
+      "minutes": 120,
+      "marks": 100
     }
   ],
   "examDefaults": {
