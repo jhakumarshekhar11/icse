@@ -5366,6 +5366,13 @@
     }
   ],
   "examDefaults": {
+    "minutes": {
+      "physical-education": 120,
+      "computer": 120,
+      "commercialstudies": 120,
+      "economics": 120,
+      "robotics-ai": 120
+    },
     "marks": {
       "computer": 100,
       "economics": 100,
