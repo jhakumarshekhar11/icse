@@ -90,6 +90,13 @@
       "accent": "#f0abfc",
       "code": "661",
       "altCode": "RAI"
+    },
+    {
+      "id": "physical-education",
+      "name": "Physical Education",
+      "accent": "#eac58a",
+      "code": "721",
+      "altCode": "PED"
     }
   ],
   "types": [
