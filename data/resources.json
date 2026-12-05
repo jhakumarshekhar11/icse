@@ -5200,6 +5200,37 @@
       ],
       "minutes": 120,
       "marks": 100
+    },
+    {
+      "id": "robotics-ai-2026-previous-year-paper",
+      "title": "661 RAI QP",
+      "subject": "robotics-ai",
+      "class": "X",
+      "type": "Previous Year Papers",
+      "year": 2026,
+      "file": "/pdfs/robotics-ai-2026-previous-year-paper.pdf",
+      "pages": 12,
+      "size_kb": 478,
+      "added": "2026-12-05",
+      "updated": "2026-12-05",
+      "downloads": 0,
+      "description": "PYQ of Robotics & AI 2026.",
+      "tags": [
+        "string",
+        "python program",
+        "python code",
+        "print",
+        "data",
+        "machine learning",
+        "input controller robot",
+        "gear",
+        "output",
+        "environment",
+        "sales",
+        "theft"
+      ],
+      "minutes": 120,
+      "marks": 100
     }
   ],
   "examDefaults": {
