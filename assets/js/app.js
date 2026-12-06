@@ -344,16 +344,60 @@
     el.savedCount.textContent = state.saved.size;
   }
 
+  let subjMarqueeRaf = 0, subjMarqueeBound = false;
+  function startSubjectMarquee() {
+    if (subjMarqueeRaf) { cancelAnimationFrame(subjMarqueeRaf); subjMarqueeRaf = 0; }
+    const box = el.subjects;
+    const track = box && box.querySelector('.subj-track');
+    if (!box || !track || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let paused = false, resumeTimer = 0, last = 0, carry = 0;
+    const pause = () => { paused = true; clearTimeout(resumeTimer); };
+    const resume = (delay) => { clearTimeout(resumeTimer); resumeTimer = setTimeout(() => { paused = false; last = 0; }, delay || 0); };
+    if (!subjMarqueeBound) {
+      subjMarqueeBound = true;
+      box.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') pause(); });
+      box.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') resume(0); });
+      box.addEventListener('focusin', pause);
+      box.addEventListener('focusout', () => resume(0));
+      box.addEventListener('touchstart', pause, { passive: true });
+      box.addEventListener('touchend', () => resume(700), { passive: true });
+      box.addEventListener('touchcancel', () => resume(700), { passive: true });
+      box.addEventListener('wheel', () => { pause(); resume(900); }, { passive: true });
+    }
+    const SPEED = 38; // pixels per second
+    const step = (ts) => {
+      subjMarqueeRaf = requestAnimationFrame(step);
+      if (document.hidden || paused) { last = 0; return; }
+      const half = track.scrollWidth / 2;
+      if (half <= box.clientWidth) { last = 0; return; }
+      if (!last) { last = ts; return; }
+      const dt = Math.min(ts - last, 64) / 1000;
+      last = ts;
+      carry += SPEED * dt;
+      if (carry >= 1) {
+        const px = Math.floor(carry);
+        carry -= px;
+        let next = box.scrollLeft + px;
+        if (next >= half) next -= half;
+        box.scrollLeft = next;
+      }
+    };
+    subjMarqueeRaf = requestAnimationFrame(step);
+  }
+
   function renderSubjects() {
-    el.subjects.innerHTML = [...state.subjects.values()].map((s) => {
+    const pills = [...state.subjects.values()].map((s) => {
       const items = state.res.filter((r) => r.subject === s.id);
       if (!items.length) return '';
-      const types = new Set(items.map((r) => r.type)).size;
-      return `<button class="subj glass gh" type="button" data-subject="${esc(s.id)}" style="--accent:${esc(s.accent)}" aria-label="${esc(s.name)}, ${plural(items.length, 'resource')}">
-        <span class="top"><i class="dot"></i><span class="cnt">${items.length}</span></span>
-        <span><h3>${esc(s.name)}</h3><span class="meta">${s.code || s.altCode ? 'Code ' + esc([s.code, s.altCode].filter(Boolean).join(', ')) : plural(types, 'type') + ' of material'}</span></span>
+      const code = [s.code, s.altCode].filter(Boolean).join(', ');
+      return `<button class="subj glass gh" type="button" data-subject="${esc(s.id)}" style="--accent:${esc(s.accent)}" title="${esc(code ? s.name + ' (Code ' + code + ')' : s.name)}" aria-label="${esc(s.name)}, ${plural(items.length, 'resource')}">
+        <i class="dot"></i><span class="name">${esc(s.name)}</span><span class="cnt">${items.length}</span>
       </button>`;
-    }).join('');
+    }).filter(Boolean);
+    if (!pills.length) { el.subjects.innerHTML = ''; return; }
+    const dup = pills.map((h) => h.replace('<button ', '<button tabindex="-1" aria-hidden="true" '));
+    el.subjects.innerHTML = `<div class="subj-track">${pills.join('')}${dup.join('')}</div>`;
+    startSubjectMarquee();
   }
 
   function renderStrip() {

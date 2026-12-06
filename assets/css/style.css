@@ -186,17 +186,60 @@ section[id] { scroll-margin-top: 84px; }
 .mini .when { color: var(--dim); font-size: 0.82rem; }
 .mini .tl { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.84rem; }
 
-/* subject cards */
-.subjects { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
-.subj { display: flex; flex-direction: column; gap: 22px; padding: 20px; border-radius: var(--r-lg); text-align: left; min-height: 150px; width: 100%; }
-.subj:hover { box-shadow: inset 0 1px 0 rgba(var(--w), 0.12), 0 0 44px color-mix(in srgb, var(--accent) 28%, transparent), 0 24px 50px -24px var(--lift); border-color: color-mix(in srgb, var(--accent) 60%, white 0%); }
-.subj::after { content: ""; position: absolute; left: 20px; right: 20px; bottom: 0; height: 2px; border-radius: 2px; background: var(--accent); opacity: 0.55; transition: opacity 0.3s, left 0.3s, right 0.3s; }
-.subj:hover::after { opacity: 1; left: 0; right: 0; }
-.subj .top { display: flex; justify-content: space-between; align-items: flex-start; }
+/* subject pill strip (constantly scrolling + swipeable on desktop and mobile) */
+.subjects {
+  overflow-x: auto;
+  padding: 6px var(--gutter) 12px;
+  margin-inline: calc(-1 * var(--gutter));
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
+.subjects::-webkit-scrollbar { display: none; }
+.subj-track { display: inline-flex; align-items: center; gap: 10px; width: max-content; }
+.subj {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 44px;
+  padding: 0 14px 0 13px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex: none;
+  text-align: left;
+  transition: transform 0.2s, border-color 0.25s, box-shadow 0.25s;
+}
+.subj:hover {
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(var(--w), 0.12), 0 0 28px color-mix(in srgb, var(--accent) 30%, transparent), 0 14px 28px -18px var(--lift);
+  border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+}
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent, #fff); box-shadow: 0 0 14px var(--accent, #fff); flex: none; }
-.subj .cnt { font-family: var(--font-display); font-weight: 650; font-size: 2.4rem; line-height: 1; letter-spacing: -0.04em; color: var(--accent); }
-.subj h3 { font-family: var(--font-display); font-weight: 600; font-size: 1.18rem; letter-spacing: -0.015em; margin-top: auto; }
-.subj .meta { color: var(--dim); font-size: 0.86rem; margin-top: 2px; }
+.subj .dot { width: 9px; height: 9px; }
+.subj .name { font-family: var(--font-display); font-weight: 600; font-size: 0.94rem; letter-spacing: -0.01em; color: var(--strong); }
+.subj .cnt {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-weight: 650;
+  font-size: 0.8rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}
+@media (max-width: 560px) {
+  .subj { height: 40px; padding: 0 12px 0 11px; gap: 7px; }
+  .subj .name { font-size: 0.88rem; }
+  .subj .cnt { min-width: 22px; height: 20px; font-size: 0.76rem; }
+}
 
 /* ---------- Filters ---------- */
 .filters { display: grid; gap: 12px; padding: 16px; border-radius: var(--r-lg); }
@@ -625,12 +668,11 @@ html[data-theme="light"] .gh:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 25
 html[data-theme="light"] .dot { background: var(--accent, #000); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #000) 30%, transparent), 0 0 14px var(--accent, #000); }
 html[data-theme="light"] .chip .dot { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #000) 30%, transparent), 0 0 9px var(--accent, #000); }
 html[data-theme="light"] .subj {
-  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 30%, #fff) 0%, color-mix(in srgb, var(--accent) 9%, #fff) 100%);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 24%, #fff) 0%, color-mix(in srgb, var(--accent) 8%, #fff) 100%);
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
-html[data-theme="light"] .subj .cnt { color: var(--strong); }
-html[data-theme="light"] .subj::after { opacity: 1; height: 3px; box-shadow: 0 0 12px var(--accent); }
-html[data-theme="light"] .subj:hover { border-color: color-mix(in srgb, var(--accent) 80%, transparent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 16px 36px -14px color-mix(in srgb, var(--accent) 75%, transparent); }
+html[data-theme="light"] .subj .cnt { color: var(--strong); background: color-mix(in srgb, var(--accent) 22%, #fff); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+html[data-theme="light"] .subj:hover { border-color: color-mix(in srgb, var(--accent) 80%, transparent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 10px 24px -12px color-mix(in srgb, var(--accent) 70%, transparent); }
 html[data-theme="light"] .exam-days b, html[data-theme="light"] .hero h1 { text-shadow: none; }
 html[data-theme="light"] .btn-primary { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); }
 html[data-theme="light"] .btn-primary:hover { box-shadow: 0 6px 18px -8px rgba(0, 0, 0, 0.45); }
