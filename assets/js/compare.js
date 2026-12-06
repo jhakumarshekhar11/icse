@@ -256,6 +256,7 @@
   async function loadInto(res, qRef, context) {
     teardown();
     S.res = res;
+    try { if (window.ICSE_COUNTER && window.ICSE_COUNTER.ready()) window.ICSE_COUNTER.open(res.id); } catch (e) { /* ignore */ }
     el.pick.hidden = true;
     el.scroll.hidden = false;
     el.zoomGrp.hidden = false;

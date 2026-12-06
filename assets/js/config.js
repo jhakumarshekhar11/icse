@@ -49,7 +49,8 @@ window.ICSE_CONFIG = {
   // Set enabled to false to turn it off completely.
   counter: {
     enabled: true,
-    doc: "stats/downloads",    // the single document that holds every paper's count
+    doc: "stats/downloads",    // the single document that holds every paper's download count
+    activityDoc: "stats/activity",   // second document: how many people opened each paper (o-<id>) and started a timed exam on it (e-<id>)
     cacheMinutes: 10
   },
 

@@ -28,7 +28,7 @@
   const state = {
     res: [], byId: new Map(), subjects: new Map(), types: [],
     q: '', rest: '', auto: {}, cls: [], subject: [], type: [], year: [], sort: 'year', savedOnly: false, tier: [],
-    saved: new Set(store.get('icse:saved', [])), live: {}, shareFor: null, pushed: false
+    saved: new Set(store.get('icse:saved', [])), live: {}, opens: {}, exams: {}, shareFor: null, pushed: false
   };
 
   /* ---------- helpers ---------- */
@@ -36,6 +36,8 @@
   const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const icon = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
   const dlCount = (r) => (r.downloads || 0) + (state.live[r.id] || 0);
+  const openCount = (r) => (r.opens || 0) + (state.opens[r.id] || 0);
+  const examCount = (r) => (r.exams || 0) + (state.exams[r.id] || 0);
   const fmtCount = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'k' : String(n));
   const fmtSize = (kb) => (kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB');
   const daysAgo = (r) => Math.floor((Date.now() - r._date) / 864e5);
@@ -224,8 +226,23 @@
     ? `<button class="btn" style="height:36px;padding:0 12px" type="button" disabled title="${LOCK_TIP}">${icon('download')}PDF</button>`
     : `<a class="btn btn-primary" style="height:36px;padding:0 12px" href="${esc(r.file)}" download="${esc(fileName(r))}" data-act="download" aria-label="Download ${esc(r.title)}">${icon('download')}PDF</a>`;
 
+  const stat = (kind, ic, n, word) =>
+    `<span class="st st-${kind}" title="${n} ${word}">${icon(ic)}<b data-${kind}="__ID__">${fmtCount(n)}</b><span class="vh"> ${word}</span></span>`;
+
   function cardHtml(r) {
     const saved = state.saved.has(r.id);
+    const exam = examOk(r);
+    const stats = [
+      stat('count', 'download', dlCount(r), 'downloads'),
+      stat('open', 'eye', openCount(r), 'opens'),
+      exam ? stat('exam', 'exam', examCount(r), 'timed exams taken') : ''
+    ].join('').replace(/__ID__/g, esc(r.id));
+    const facts = [
+      `Class ${esc(r.class)}, ${esc(r.year)}`,
+      r.codes && r.codes.length ? `Code ${esc(r.codes.join(', '))}` : '',
+      r.pages ? plural(r.pages, 'page') : '',
+      r.size_kb ? fmtSize(r.size_kb) : ''
+    ].filter(Boolean).map((f) => `<span>${f}</span>`).join('');
     return `
     <article class="card glass gh" style="--accent:${esc(r.accent)}" data-id="${esc(r.id)}">
       <button class="ib corner ${saved ? 'saved' : ''}" data-act="save" aria-pressed="${saved}" aria-label="${saved ? 'Remove bookmark' : 'Save to bookmarks'}" title="Bookmark">${icon('bookmark')}</button>
@@ -234,23 +251,18 @@
       </div>
       <h3><a href="${esc(readHref(r))}" data-act="read" tabindex="-1">${esc(r.title)}</a></h3>
       <p class="desc">${esc(r.description || '')}</p>
-      <div class="facts">
-        <span>Class ${esc(r.class)}, ${esc(r.year)}</span>
-        ${r.codes && r.codes.length ? `<span>Code ${esc(r.codes.join(', '))}</span>` : ''}
-        ${r.pages ? `<span>${plural(r.pages, 'page')}</span>` : ''}
-        ${r.size_kb ? `<span>${fmtSize(r.size_kb)}</span>` : ''}
-        <span><span data-count="${esc(r.id)}">${fmtCount(dlCount(r))}</span> downloads</span>
-      </div>
+      <div class="facts">${facts}</div>
       <div class="acts">
         <a class="btn" href="${esc(readHref(r))}" data-act="read" aria-label="Read ${esc(r.title)}">${icon('read')}Read</a>
         ${dlBtn(r)}
       </div>
-      <div class="more">
-        <span>${examOk(r) ? `<button class="x-start" type="button" data-act="exam" aria-label="Start a timed exam: ${esc(r.title)}">${icon('timer')}Timed exam</button>` : ''}</span>
-        <span>
+      <div class="foot-row">
+        <div class="stats">${stats}</div>
+        <div class="tools">
+          ${exam ? `<button class="ib x-start" type="button" data-act="exam" aria-label="Start a timed exam: ${esc(r.title)}" title="Timed exam">${icon('timer')}</button>` : ''}
           <button class="ib" data-act="share" aria-label="Share ${esc(r.title)}" title="Share">${icon('share')}</button>
           <a class="ib" href="${esc(reportHref(r))}" target="_blank" rel="noopener" aria-label="Report an error in ${esc(r.title)}" title="Report an error">${icon('flag')}</a>
-        </span>
+        </div>
       </div>
     </article>`;
   }
@@ -398,9 +410,12 @@
     });
   }
   function refreshCounts() {
-    document.querySelectorAll('[data-count]').forEach((n) => {
-      const r = state.byId.get(n.dataset.count); if (r) n.textContent = fmtCount(dlCount(r));
+    const set = (attr, get) => document.querySelectorAll('[data-' + attr + ']').forEach((n) => {
+      const r = state.byId.get(n.dataset[attr]); if (!r) return;
+      const v = fmtCount(get(r));
+      if (n.textContent !== v) n.textContent = v;
     });
+    set('count', dlCount); set('open', openCount); set('exam', examCount);
   }
 
   /* ---------- bookmarks ---------- */
@@ -440,6 +455,7 @@
   async function loadCounts() {
     const c = CFG.counter, C = window.ICSE_COUNTER;
     if (!c || !c.enabled || !C || !C.ready()) return;
+    loadActivity();                          // opens and timed exams, in parallel
     const cache = store.get('icse:counts2', null);
     if (cache && Date.now() - cache.t < (c.cacheMinutes || 10) * 6e4) { state.live = cache.v; afterCounts(); return; }
     const v = await C.fetchAll();            // one request for every paper; null if it failed
@@ -447,12 +463,38 @@
     else if (cache) state.live = cache.v;    // keep the last good numbers instead of dropping to 0
     afterCounts();
   }
+  // Opens (o) and timed exams (e) of every paper: one more document, one more read, cached like the downloads
+  async function loadActivity() {
+    const c = CFG.counter, C = window.ICSE_COUNTER;
+    const cache = store.get('icse:counts3', null);
+    if (cache && Date.now() - cache.t < (c.cacheMinutes || 10) * 6e4) { state.opens = cache.o || {}; state.exams = cache.e || {}; refreshCounts(); return; }
+    const v = await C.fetchActivity();
+    if (v) { state.opens = v.opens; state.exams = v.exams; store.set('icse:counts3', { t: Date.now(), o: v.opens, e: v.exams }); }
+    else if (cache) { state.opens = cache.o || {}; state.exams = cache.e || {}; }
+    refreshCounts();
+  }
+  // counter.js says "icse:counted" when it takes an open or an exam start: show it on the card at once
+  addEventListener('icse:counted', (e) => {
+    const d = e.detail || {}; if (!d.id) return;
+    const exam = d.kind === 'exam', map = exam ? state.exams : state.opens;
+    map[d.id] = (map[d.id] || 0) + 1;
+    const cache = store.get('icse:counts3', null), k = exam ? 'e' : 'o';
+    if (cache) { cache[k] = cache[k] || {}; cache[k][d.id] = (cache[k][d.id] || 0) + 1; store.set('icse:counts3', cache); }
+    refreshCounts();
+  });
+  // The reader opening is the one place every way in goes through: the Read button, a share link, Resume,
+  // a timed exam, the search page. Counted once per paper per tab session (see counter.js).
+  addEventListener('viewer:open', (e) => {
+    const r = e.detail, c = CFG.counter, C = window.ICSE_COUNTER;
+    if (r && c && c.enabled && C && C.ready()) C.open(r.id);
+  });
   // Every click on a Download button counts: the number on screen goes up at once, and the saved copy of the counts follows.
   function download(r) {
     toast('Download started');
     const c = CFG.counter;
     if (c && c.enabled && window.ICSE_COUNTER && window.ICSE_COUNTER.ready()) {
       window.ICSE_COUNTER.hit(r.id);
+      window.ICSE_COUNTER.open(r.id);   // downloading a paper is opening it too (once per session)
       state.live[r.id] = (state.live[r.id] || 0) + 1;
       const cache = store.get('icse:counts2', null);
       if (cache && cache.v) { cache.v[r.id] = (cache.v[r.id] || 0) + 1; store.set('icse:counts2', cache); }
