@@ -36,14 +36,35 @@ Read every PDF in the browser, run a timed exam on any paper, and manage it all 
 | **Smart search.** Type "ICSE Computer paper 2025" and the right filters switch on by themselves. | **Hidden admin** at `/admin`: upload, edit, drafts, bulk edit, undo, JSON backup. |
 | **Multi-select filters** for class, subject, type and year. Pick everything and it resets to All. | **Autoread on upload.** Subject, type and year from the file name, keywords, a description, time allowed, total marks and marking scheme page from the PDF. |
 | **Sorting:** Latest year (default, newest year first), Oldest added, Most downloaded. | **Every change is one Git commit**, so Cloudflare Pages redeploys on its own and Undo is one click. |
-| **In-page PDF reader** with zoom, page jump, fullscreen, pinch and swipe. | **SEO built at deploy time:** a page for every subject, type, year and paper, plus a sitemap. |
+| **In-page PDF reader** with zoom, page jump, fullscreen, pinch and swipe. A chapterwise question bank also gets a collapsible **Contents** sidebar, built automatically from its own text. | **SEO built at deploy time:** a page for every subject, type, year and paper, plus a sitemap. |
 | **Timed exams** with reading time, a countdown, a beep, History and scores. The marking scheme stays hidden until time is up. | **Per-subject exam defaults** for writing time and total marks, editable in the admin. |
 | **Bookmarks, share links, QR codes, WhatsApp share** and a "Report an error" button. **Optional accounts** (email or Google) sync bookmarks, history, progress and theme, with a "Continue where you left off" row. | **Download counter** kept in your own Firebase project (one Firestore document). |
 | **Countdown to ICSE 2027**, read from the server clock, so a wrong phone clock cannot change it. | **Light and dark mode** on the site and the admin. They follow the device until you pick one. |
 
----
+### Chapters sidebar in the reader
 
-## Project layout
+Some question banks print a clear two-level structure right in the page text \u2014 a top heading for each chapter
+or section, and a sub-heading for each part underneath it. The reader reads that same text in the background
+once a PDF opens, and if it finds that structure, a **Contents** button appears in the toolbar: a collapsible
+sidebar listing every heading and sub-heading, each one jumping straight to its page on click, with the
+current one highlighted as the student scrolls.
+
+This needs no setup per resource \u2014 it isn't admin-entered data, and it doesn't rely on a PDF table-of-contents
+(bookmarks) either, since Word-exported PDFs like these usually don't have one. A PDF without this structure
+(a normal single past paper) simply never shows the button. Two wordings are recognised today:
+
+| Level | Recognised wording | Example |
+| --- | --- | --- |
+| Top (chapter) | `Chapter <number>: <title>` or `Section <number>: <title>` | `Chapter 3: Climate`, `Section 2: Letter Writing (Question 2)` |
+| Sub | `A.`/`B.`/`C.` followed by "Multiple Choice Questions", "Short Questions" or "Long Questions" | `A. Multiple Choice Questions` |
+| Sub | `<number>.<number>` followed by any text | `1.1 ICSE 2026 Board Examination`, `2.1 Board Examination Papers (2023\u20132026)` |
+
+Other wording won't be picked up \u2014 if a future bank titles things differently, the patterns in `scanOutline()`
+in `assets/js/viewer.js` are the place to add it. A cover page that lists all the chapters again (a "Chapters
+Covered" summary) or a real table of contents (with dotted leaders and a page number, like `Chapter 3:
+Climate ..................... 11`) is handled automatically either way: a dotted-leader line is never treated as a
+heading at all, and a chapter-style line is only kept when it's the only one on its page, since a summary
+list bunches several together while a real heading always stands alone at the top of its own page.
 
 ```text
 .
