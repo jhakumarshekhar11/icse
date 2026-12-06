@@ -19,7 +19,7 @@ window.ICSE_CONFIG = {
   reportEmail: "jhakumarshekhar11@gmail.com",
 
   // Badges
-  newDays: 30,          // "New" if added within this many days
+  newDays: 15,          // "New" if added within this many days
   // Download tiers, lowest first. A paper shows ONE badge: the highest tier it has reached by downloads, or the
   // tier set on it in the admin page (whichever is higher). "id" is stored in resources.json, "min" is the download
   // count, "color" tints the badge and "note" is the tooltip. "code": true gives a code-style badge. Keep ids short and without spaces.
@@ -51,7 +51,7 @@ window.ICSE_CONFIG = {
     enabled: true,
     doc: "stats/downloads",    // the single document that holds every paper's download count
     activityDoc: "stats/activity",   // second document: how many people opened each paper (o-<id>) and started a timed exam on it (e-<id>)
-    cacheMinutes: 10
+    cacheMinutes: 1
   },
 
   // Order of subjects in the library when no filter is selected (use the subject ids from resources.json)
