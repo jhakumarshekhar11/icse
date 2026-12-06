@@ -574,6 +574,7 @@
     S.lockFrom = lockFrom >= 2 ? lockFrom : 0;   // first page of the marking scheme, hidden until the exam ends
     away = null; last = 0;
     save(); closeDialog(); refresh();
+    if (S.scale === undefined || S.scale === 1) { try { if (root.ICSE_COUNTER && (root.ICSE_CONFIG || {}).counter && root.ICSE_CONFIG.counter.enabled !== false) root.ICSE_COUNTER.exam(res.id); } catch (e) { /* counting never blocks an exam */ } }   // timer test runs (speed flag) are not counted
     primed = true; beep();   // exam start
     toast(readingMin ? 'Reading time started' : 'Exam started. Good luck!');
   }

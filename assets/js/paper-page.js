@@ -15,6 +15,12 @@
     }
   } catch (e) { /* storage unavailable or no exam running */ }
 
+  // Landing on a paper's own page counts as an open (once per session, so reading it afterwards is not counted twice)
+  try {
+    var cc = (window.ICSE_CONFIG || {}).counter, pid = b.getAttribute('data-id');
+    if (cc && cc.enabled && pid && window.ICSE_COUNTER && window.ICSE_COUNTER.ready()) window.ICSE_COUNTER.open(pid);
+  } catch (e) { /* ignore */ }
+
   // Every click on Download counts
   b.addEventListener('click', function () {
     var c = (window.ICSE_CONFIG || {}).counter, id = b.getAttribute('data-id');

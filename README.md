@@ -38,7 +38,7 @@ Read every PDF in the browser, run a timed exam on any paper, and manage it all 
 | **Sorting:** Latest year (default, newest year first), Oldest added, Most downloaded. | **Every change is one Git commit**, so Cloudflare Pages redeploys on its own and Undo is one click. |
 | **In-page PDF reader** with zoom, page jump, fullscreen, pinch and swipe. A chapterwise question bank also gets a collapsible **Contents** sidebar, built automatically from its own text. | **SEO built at deploy time:** a page for every subject, type, year and paper, plus a sitemap. |
 | **Timed exams** with reading time, a countdown, a beep, History and scores. The marking scheme stays hidden until time is up. | **Per-subject exam defaults** for writing time and total marks, editable in the admin. |
-| **Bookmarks, share links, QR codes, WhatsApp share** and a "Report an error" button. **Optional accounts** (email or Google) sync bookmarks, history, progress and theme, with a "Continue where you left off" row. | **Download counter** kept in your own Firebase project (one Firestore document). |
+| **Bookmarks, share links, QR codes, WhatsApp share** and a "Report an error" button. **Optional accounts** (email or Google) sync bookmarks, history, progress and theme, with a "Continue where you left off" row. | **Download, open and timed exam counters** kept in your own Firebase project (two small Firestore documents), shown on every card. |
 | **Countdown to ICSE 2027**, read from the server clock, so a wrong phone clock cannot change it. | **Light and dark mode** on the site and the admin. They follow the device until you pick one. |
 
 ### Chapters sidebar in the reader
@@ -257,6 +257,24 @@ It reads Google directly from your browser. There is no server and no secret key
 
 The admin page's security policy (`<meta http-equiv="Content-Security-Policy">` in `admin/index.html`) allows Google's sign-in script and `analyticsdata.googleapis.com` for this tab only.
 
+## Open and timed exam counts
+
+Every card shows three small numbers in its footer: **downloads**, **opens** and, on papers that get a timer, **timed exams taken**.
+
+| Count | When it goes up |
+| --- | --- |
+| Downloads | Every click on a Download button (unchanged). |
+| Opens | A paper is opened in any way: the Read button, a share link or `?file=` address, Resume on *Continue where you left off*, a timed exam, the second paper picked in Compare, a Download click, or a visit to the paper's own page. **Once per paper per browser tab session**, so reloading or reopening the same paper does not inflate it. |
+| Timed exams | A timed exam is started on the paper (the moment the reading or writing time begins). Cancelling later does not take it back. |
+
+How it is stored: one Firestore document, `stats/activity`, with a field per paper and kind: `o-<paper id>` for opens and `e-<paper id>` for exams. The library reads it once (cached for `counter.cacheMinutes`, like the downloads). Each count is one write that adds exactly 1 to one field, the same shape as the download counter.
+
+**One-time setup:** publish the updated `firestore.rules` (it adds a `stats/activity` block next to `stats/downloads`; the first count creates the document by itself, no seeding needed). Until then the cards simply show 0 for opens and exams.
+
+`resources.json` may carry optional starting values, `"opens": 0` and `"exams": 0`, like `downloads`. Live counts are added on top.
+
+---
+
 ## Timed exam mode
 
 Every paper type listed in `exam.types` gets a **Timed exam** button on its card, in the reader and on its own page.
@@ -338,7 +356,7 @@ for (const r of list) {
 | `reportEmail` | Where "Report an error" emails go. |
 | `newDays` | A resource is **New** for this many days. |
 | `tiers` | Download badges, lowest first: `id`, `name`, `min` (downloads). Default: sixteen tiers from The Null Pointer (5+) to while(true) { Centum(); } (200+). A card shows only the highest tier it has reached; each tier has a colour and a tooltip. |
-| `counter` | Download counter: `enabled`, `doc` (the Firestore document, default `stats/downloads`), `cacheMinutes`, `shards`. Needs the rules in `firestore.rules.counter`. Failed counts are retried 3 times. If counts still go missing in busy periods (exam season), set `shards` to e.g. 5 and allow the extra documents `stats/downloads-1` to `stats/downloads-4` in the same rules (copy the rule for `stats/downloads` to `match /stats/{doc}` limited to those names). With `shards: 1` nothing changes. |
+| `counter` | Download, open and exam counters: `enabled`, `doc` (the Firestore document for downloads, default `stats/downloads`), `activityDoc` (opens and exams, default `stats/activity`), `cacheMinutes`, `shards`. Needs the rules in `firestore.rules.counter`. Failed counts are retried 3 times. If counts still go missing in busy periods (exam season), set `shards` to e.g. 5 and allow the extra documents `stats/downloads-1` to `stats/downloads-4` in the same rules (copy the rule for `stats/downloads` to `match /stats/{doc}` limited to those names). With `shards: 1` nothing changes. |
 | `subjectOrder` | Order of subjects (by id) when no filter or search is active. |
 | `quickSearches` | The suggestion chips under the search bar. |
 | `exam.types` | Types that get a timed exam. |
@@ -521,6 +539,7 @@ node scripts/check-links.js      # every PDF path in resources.json exists, no d
 | WhatsApp shows no share image | Check `/assets/og.jpg` opens in a browser, then refresh the preview with the Facebook Sharing Debugger. |
 | "Timed exam" start dialog says it could not check for a marking scheme | The PDF loaded slowly or failed. Set `msFrom` on the paper by hand. |
 | Wrong time or marks in an exam | Set `minutes` and `marks` on the paper (admin Edit sheet), or fix the subject defaults. |
+| Opens or exam counts stay at 0 | The rules for `stats/activity` are not published (see *Open and timed exam counts*). Press F12, Console, and look for "Activity counter" warnings. |
 | Download counts stay at the starting number | Firebase is not set up, the rules from `firestore.rules.counter` are not published, or Firestore is unreachable. Press F12, Network, and look at the request to `firestore.googleapis.com` (a 403 means the rules). The site still works. Counts are public and can be inflated, so treat them as a rough guide. |
 | "This website address is not allowed yet" when signing in | Add the domain under Firebase, Authentication, Settings, Authorized domains. |
 | "This sign-in method is not turned on yet" | Enable Email/Password and Google under Authentication, Sign-in method. |
