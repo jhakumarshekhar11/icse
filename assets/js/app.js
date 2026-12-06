@@ -8,7 +8,7 @@
     q: $('#q'), form: $('#searchForm'), clear: $('#qClear'), quick: $('#quick'),
     strip: $('#strip'), subjects: $('#subjectGrid'), grid: $('#grid'), count: $('#count'),
     chipsClass: $('#chipsClass'), rowClass: $('#rowClass'), chipsSubject: $('#chipsSubject'),
-    chipsType: $('#chipsType'), chipsYear: $('#chipsYear'), sort: $('#sortSeg'),
+    chipsType: $('#chipsType'), chipsYear: $('#chipsYear'), sort: $('#sortSeg'), view: $('#viewSeg'),
     savedBtn: $('#savedBtn'), filterBtn: $('#filterBtn'), filterCount: $('#filterCount'), filters: $('#filters'), chipsTier: $('#chipsTier'), rowTier: $('#rowTier'), savedCount: $('#savedCount'), recentSub: $('#recentSub'),
     spot: $('#spot'), page: $('#page'),
     dlg: $('#shareDlg'), shName: $('#shName'), shLink: $('#shLink'), shQr: $('#shQr'),
@@ -28,7 +28,7 @@
   const state = {
     res: [], byId: new Map(), subjects: new Map(), types: [],
     q: '', rest: '', auto: {}, cls: [], subject: [], type: [], year: [], sort: 'year', savedOnly: false, tier: [],
-    saved: new Set(store.get('icse:saved', [])), live: {}, opens: {}, exams: {}, shareFor: null, pushed: false
+    saved: new Set(store.get('icse:saved', [])), view: store.get('icse:view', 'grid') === 'list' ? 'list' : 'grid', live: {}, opens: {}, exams: {}, shareFor: null, pushed: false
   };
 
   /* ---------- helpers ---------- */
@@ -484,6 +484,10 @@
       state.sort = p.sort;
       if (state.byId.size) { renderChips(); renderGrid(); }
     }
+    if (p && (p.view === 'grid' || p.view === 'list') && p.view !== state.view) {
+      state.view = p.view;
+      applyView();
+    }
   }
 
   /* ---------- downloads + counter ---------- */
@@ -766,6 +770,20 @@
     window.dispatchEvent(new CustomEvent('icse:pref', { detail: { key: 'sort', value: state.sort } }));   // account sync
     renderChips(); renderGrid();
   });
+  function applyView() {
+    el.grid.classList.toggle('is-list', state.view === 'list');
+    if (el.view) el.view.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === state.view));
+  }
+  if (el.view) {
+    el.view.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-view]'); if (!b) return;
+      state.view = b.dataset.view === 'list' ? 'list' : 'grid';
+      store.set('icse:view', state.view);
+      window.dispatchEvent(new CustomEvent('icse:pref', { detail: { key: 'view', value: state.view } }));   // account sync
+      applyView();
+    });
+  }
+  applyView();
   el.filterBtn.addEventListener('click', () => {
     const open = el.filters.hidden;
     el.filters.hidden = !open; el.filterBtn.setAttribute('aria-expanded', open);

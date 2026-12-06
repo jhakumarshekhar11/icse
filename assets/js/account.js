@@ -22,7 +22,7 @@
   /* ---------- storage ---------- */
   const K = {
     saved: 'icse:saved', hist: 'icse:exam:history', prog: 'icse:progress', page: 'icse:page:',
-    theme: 'icse:theme', sort: 'icse:sort', beep: 'icse:exam:beep',
+    theme: 'icse:theme', sort: 'icse:sort', view: 'icse:view', beep: 'icse:exam:beep',
     hint: 'icse:acct', uid: 'icse:acct:uid', queue: 'icse:acct:queue'
   };
   const LS = {
@@ -63,6 +63,7 @@
     const prefs = {};
     const t = LS.get(K.theme); if (t === 'light' || t === 'dark') prefs.theme = t;
     const s = jget(K.sort, null); if (typeof s === 'string') prefs.sort = s;
+    const vw = jget(K.view, null); if (vw === 'grid' || vw === 'list') prefs.view = vw;
     const b = LS.get(K.beep); if (b === '0' || b === '1') prefs.beep = b === '1';
     return { saved, history, progress, prefs };
   }
@@ -88,6 +89,7 @@
     const tp = target.prefs, cp = cur.prefs;
     if (tp.theme && tp.theme !== cp.theme && root.IcseTheme) root.IcseTheme.set(tp.theme);
     if (tp.sort && tp.sort !== cp.sort) { jset(K.sort, tp.sort); if (App && App.applyPrefs) App.applyPrefs({ sort: tp.sort }); }
+    if ((tp.view === 'grid' || tp.view === 'list') && tp.view !== cp.view) { jset(K.view, tp.view); if (App && App.applyPrefs) App.applyPrefs({ view: tp.view }); }
     if (typeof tp.beep === 'boolean' && tp.beep !== cp.beep) LS.set(K.beep, tp.beep ? '1' : '0');
   }
 

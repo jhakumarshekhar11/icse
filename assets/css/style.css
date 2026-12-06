@@ -308,6 +308,50 @@ section[id] { scroll-margin-top: 84px; }
 .card .tools .ib:hover { color: var(--strong); background: var(--glass-hi); box-shadow: none; }
 .card .tools .x-start { color: var(--muted); }
 
+/* Grid / Compact list view toggle */
+.view-seg button { width: 34px; padding: 0; display: inline-grid; place-items: center; }
+.view-seg .ic { width: 16px; height: 16px; }
+.grid.is-list { grid-template-columns: 1fr; gap: 8px; }
+.grid.is-list .card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "tags acts"
+    "title acts"
+    "meta foot";
+  align-items: center;
+  gap: 4px 16px;
+  padding: 11px 46px 11px 16px;
+  border-radius: 14px;
+}
+.grid.is-list .card::after {
+  left: 0; right: auto; top: 10px; bottom: 10px;
+  width: 3px; height: auto; border-radius: 0 3px 3px 0;
+  background: var(--accent, transparent);
+}
+.grid.is-list .card .tags { grid-area: tags; padding-right: 0; font-size: 0.76rem; gap: 4px 7px; }
+.grid.is-list .card h3 { grid-area: title; font-size: 0.98rem; line-height: 1.25; }
+.grid.is-list .card .desc { display: none; }
+.grid.is-list .card .facts { grid-area: meta; margin-top: 2px; font-size: 0.74rem; gap: 2px 9px; }
+.grid.is-list .card .acts { grid-area: acts; flex: none; gap: 6px; justify-self: end; }
+.grid.is-list .card .acts .btn { flex: 0 0 auto; height: 32px; padding: 0 11px; font-size: 0.82rem; border-radius: 9px; }
+.grid.is-list .card .foot-row { grid-area: foot; border-top: 0; padding-top: 0; gap: 10px; justify-self: end; }
+.grid.is-list .card .stats { font-size: 0.75rem; gap: 2px 10px; }
+.grid.is-list .card .corner { top: 50%; right: 8px; transform: translateY(-50%); }
+@media (max-width: 680px) {
+  .grid.is-list .card {
+    grid-template-columns: 1fr;
+    grid-template-areas: "tags" "title" "meta" "foot" "acts";
+    gap: 5px;
+    padding: 10px 12px 10px 14px;
+  }
+  .grid.is-list .card .tags { padding-right: 34px; }
+  .grid.is-list .card .corner { top: 6px; right: 6px; transform: none; }
+  .grid.is-list .card .acts { justify-self: stretch; margin-top: 2px; }
+  .grid.is-list .card .acts .btn { flex: 1; height: 32px; }
+  .grid.is-list .card .foot-row { justify-self: stretch; border-top: 1px solid var(--line); padding-top: 6px; margin-top: 2px; }
+}
+
 .badge { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 0.74rem; font-weight: 650; letter-spacing: 0.01em; border: 1px solid; }
 .badge.new { color: var(--paper); background: var(--strong); border-color: var(--strong); box-shadow: var(--badge-glow); }
 .badge.pop { color: var(--strong); border-color: rgba(var(--w), 0.45); background: rgba(var(--w), 0.1); }
