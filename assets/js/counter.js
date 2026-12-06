@@ -9,11 +9,11 @@
 //   - A paper counts as opened ONCE per browser tab session, so reloading or reopening does not inflate it.
 //   - Like the downloads, every write changes ONE field by exactly 1 (that is what firestore.rules allows).
 // It talks to Firestore's REST API with the public web API key from firebase-config.js, so no SDK is loaded.
-// Needs the rules in firestore.rules.counter. With no Firebase keys set it does nothing.
+// Needs the rules in firestore.rules. With no Firebase keys set it does nothing.
 (function (root) {
   'use strict';
   var DB = '(default)';
-  var ID_OK = /^[a-z0-9-]{1,80}$/;   // must match the rule in firestore.rules.counter
+  var ID_OK = /^[a-z0-9-]{1,80}$/;   // must match the rule in firestore.rules
 
   function setup() {
     var f = root.ICSE_FIREBASE || {}, c = (root.ICSE_CONFIG || {}).counter || {};
@@ -22,6 +22,24 @@
     var path = 'projects/' + f.projectId + '/databases/' + DB + '/documents';
     var act = String(c.activityDoc || 'stats/activity').replace(/^\/|\/$/g, '');
     return { key: encodeURIComponent(f.apiKey), base: 'https://firestore.googleapis.com/v1/' + path, path: path, doc: doc, act: act };
+  }
+
+  // Builds an atomic Firestore REST commit that sets `_last` to the target field name and increments that field by 1.
+  // `_last` lets firestore.rules validate the dynamic field name without calling unsupported Set/List.toList().
+  function buildIncrementBody(docPath, field) {
+    return JSON.stringify({
+      writes: [{
+        update: {
+          name: docPath,
+          fields: { _last: { stringValue: field } }
+        },
+        updateMask: { fieldPaths: ['_last'] },
+        updateTransforms: [{
+          fieldPath: '`' + field + '`',
+          increment: { integerValue: '1' }
+        }]
+      }]
+    });
   }
 
   /* ---------- opens and timed exams ---------- */
@@ -42,7 +60,7 @@
   function track(kind, id) {
     var s = setup(); if (!s || !id || !AID_OK.test(id)) return false;
     var field = PREFIX[kind] + id;
-    var body = JSON.stringify({ writes: [{ transform: { document: s.path + '/' + s.act, fieldTransforms: [{ fieldPath: '`' + field + '`', increment: { integerValue: '1' } }] } }] });
+    var body = buildIncrementBody(s.path + '/' + s.act, field);
     var tries = 0;
     (function send() {
       tries++;
@@ -76,6 +94,7 @@
         return res.json().then(function (j) {
           var out = {}, fields = j.fields || {};
           Object.keys(fields).forEach(function (id) {
+            if (id === '_last') return;
             var v = fields[id] || {};
             out[id] = Number(v.integerValue !== undefined ? v.integerValue : v.doubleValue) || 0;
           });
@@ -116,8 +135,7 @@
       var s = setup();
       if (!s) { console.warn('Download counter is off: Firebase keys are not set on this site'); return; }
       if (!id || !ID_OK.test(id)) return;
-      // Backticks let Firestore accept ids with hyphens as field names
-      var body = JSON.stringify({ writes: [{ transform: { document: s.path + '/' + s.doc, fieldTransforms: [{ fieldPath: '`' + id + '`', increment: { integerValue: '1' } }] } }] });
+      var body = buildIncrementBody(s.path + '/' + s.doc, id);
       var tries = 0;
       function send() {
         tries++;
