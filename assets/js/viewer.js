@@ -57,7 +57,7 @@
     el.dl.setAttribute('download', App().fileName(res));
     el.report.href = App().reportHref(res);
     el.page.value = '1'; el.total.textContent = '–'; el.prog.style.width = '0';
-    S.outline = []; el.outlineList.innerHTML = ''; el.outlineBtn.hidden = true; closeOutlinePanel(true);
+    S.outline = []; if (el.outlineList) el.outlineList.innerHTML = ''; if (el.outlineBtn) el.outlineBtn.hidden = true; closeOutlinePanel(true);
     syncSave();
     setStatus('loading', 'Loading');
     el.close.focus({ preventScroll: true });
@@ -519,6 +519,7 @@
   }
 
   function renderOutline() {
+    if (!el.outlineList || !el.outlineBtn) return;
     const list = el.outlineList;
     list.innerHTML = '';
     el.outlineBtn.hidden = !S.outline.length;
@@ -551,7 +552,7 @@
   }
 
   function updateOutlineActive(reveal) {
-    if (!S.outline.length) return;
+    if (!S.outline.length || !el.outlineList) return;
     let chPage = null, secPage = null;
     for (const item of S.outline) {
       if (item.page > S.cur) break;
@@ -574,20 +575,22 @@
   const narrow = () => matchMedia('(max-width: 760px)').matches;
   function closeOnNarrow() { if (narrow()) closeOutlinePanel(); }
   function openOutlinePanel() {
+    if (!el.outlinePanel || !el.outlineScrim || !el.outlineBtn) return;
     el.outlinePanel.hidden = false; el.outlineScrim.hidden = false;
     requestAnimationFrame(() => { el.outlinePanel.classList.add('on'); el.outlineScrim.classList.add('on'); });
     el.outlineBtn.setAttribute('aria-pressed', 'true');
     updateOutlineActive(true);
   }
   function closeOutlinePanel(instant) {
+    if (!el.outlinePanel || !el.outlineScrim || !el.outlineBtn) return;
     el.outlineBtn.setAttribute('aria-pressed', 'false');
     el.outlinePanel.classList.remove('on'); el.outlineScrim.classList.remove('on');
     const hide = () => { el.outlinePanel.hidden = true; el.outlineScrim.hidden = true; };
     if (instant || reduced) hide(); else setTimeout(hide, 220);
   }
-  el.outlineBtn.addEventListener('click', () => (el.outlinePanel.hidden ? openOutlinePanel() : closeOutlinePanel()));
-  el.outlineClose.addEventListener('click', () => closeOutlinePanel());
-  el.outlineScrim.addEventListener('click', () => closeOutlinePanel());
+  if (el.outlineBtn && el.outlinePanel) el.outlineBtn.addEventListener('click', () => (el.outlinePanel.hidden ? openOutlinePanel() : closeOutlinePanel()));
+  if (el.outlineClose) el.outlineClose.addEventListener('click', () => closeOutlinePanel());
+  if (el.outlineScrim) el.outlineScrim.addEventListener('click', () => closeOutlinePanel());
 
   /* ---------- toolbar wiring ---------- */
   el.close.addEventListener('click', () => App().closeReader());

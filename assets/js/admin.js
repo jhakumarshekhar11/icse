@@ -26,7 +26,7 @@
   const PALETTE = ['#7aa2ff', '#5eead4', '#f0abfc', '#86efac', '#fcd34d', '#fdba74', '#67e8f9', '#fda4af', '#c4b5fd', '#f9a8d4'];
 
   const state = {
-    user: null, data: { subjects: [], types: [], resources: [] }, live: {}, headMsg: '',
+    user: null, data: { subjects: [], types: [], resources: [] }, live: {}, opens: {}, exams: {}, headMsg: '',
     sort: { key: 'updated', dir: -1 }, filters: { q: '', subject: '', type: '', year: '', status: '' },
     selected: new Set(), tab: 'upload', last: Date.now(), tax: null, tiers: null, editor: null, urls: []
   };
@@ -43,6 +43,8 @@
   const codeText = (s) => [s.code, s.altCode].filter(Boolean).join(', ');
   const tierOpts = (autoLabel) => `<option value="">${autoLabel}</option>` + (CFG.tiers || []).map((t) => `<option value="${esc(t.id)}">${esc(t.name)} (${t.min}+ downloads)</option>`).join('');
   const dlTotal = (r) => (r.downloads || 0) + (state.live[r.id] || 0);
+  const openTotal = (r) => (r.opens || 0) + (state.opens[r.id] || 0);
+  const examTotal = (r) => (r.exams || 0) + (state.exams[r.id] || 0);
 
   /* ---------- toasts, dialogs ---------- */
   function toast(msg) {
@@ -184,13 +186,25 @@
     state.data = data; if (CFG.applyTiers) CFG.applyTiers(data);
     renderAll();
   }
-  async function loadCounts() {
+  async function loadCounts(force = false) {
     const c = CFG.counter, C = window.ICSE_COUNTER; if (!c || !c.enabled || !C || !C.ready()) return;
-    let cache = null; try { cache = JSON.parse(localStorage.getItem('icse:counts2')); } catch { /* none */ }
-    if (cache && Date.now() - cache.t < 6e5) { state.live = cache.v; renderLibrary(); return; }
-    const v = await C.fetchAll();            // one request for every paper; null if it failed
+    const ttl = (c.cacheMinutes || 10) * 6e4;
+    let cDl = null, cAct = null;
+    try { cDl = JSON.parse(localStorage.getItem('icse:counts2')); } catch { /* none */ }
+    try { cAct = JSON.parse(localStorage.getItem('icse:counts3')); } catch { /* none */ }
+    const dlFresh = !force && cDl && Date.now() - cDl.t < ttl;
+    const actFresh = !force && cAct && Date.now() - cAct.t < ttl;
+    if (dlFresh) state.live = cDl.v || {};
+    if (actFresh) { state.opens = cAct.o || {}; state.exams = cAct.e || {}; }
+    if (dlFresh && actFresh) { renderLibrary(); return; }
+    const [v, a] = await Promise.all([
+      dlFresh ? Promise.resolve(null) : C.fetchAll(),
+      actFresh ? Promise.resolve(null) : (C.fetchActivity ? C.fetchActivity() : Promise.resolve(null))
+    ]);
     if (v) { state.live = v; try { localStorage.setItem('icse:counts2', JSON.stringify({ t: Date.now(), v })); } catch { /* ignore */ } }
-    else if (cache) state.live = cache.v;
+    else if (!dlFresh && cDl) state.live = cDl.v || {};
+    if (a) { state.opens = a.opens || {}; state.exams = a.exams || {}; try { localStorage.setItem('icse:counts3', JSON.stringify({ t: Date.now(), o: state.opens, e: state.exams })); } catch { /* ignore */ } }
+    else if (!actFresh && cAct) { state.opens = cAct.o || {}; state.exams = cAct.e || {}; }
     renderLibrary();
   }
   async function refreshHead() {
@@ -455,7 +469,7 @@
         <div class="tags"><span class="sj"><i class="dot"></i>${esc(s ? s.name : 'Subject')}</span><span class="ty">${esc(v.type || 'Type')}</span>${isNewB ? '<span class="badge new">New</span>' : ''}${(() => { const t = CFG.tierOf({ tier: v.tier }, (res && dlTotal(res)) || 0); return t ? `<span class="badge pop t-${esc(t.id)}">${esc(t.name)}</span>` : ''; })()}</div>
         <h3><a>${esc(v.title || 'Untitled resource')}</a></h3>
         <p class="desc">${esc(v.description || 'Your description appears here.')}</p>
-        <div class="facts"><span>Class ${esc(v.cls)}, ${isNaN(v.year) ? 'year' : v.year}</span>${s && codeText(s) ? `<span>Code ${esc(codeText(s))}</span>` : ''}${pages ? `<span>${plural(pages, 'page')}</span>` : ''}${size ? `<span>${fmtSize(size)}</span>` : ''}<span>${fmtCount(res ? dlTotal(res) : 0)} downloads</span></div>
+        <div class="facts"><span>Class ${esc(v.cls)}, ${isNaN(v.year) ? 'year' : v.year}</span>${s && codeText(s) ? `<span>Code ${esc(codeText(s))}</span>` : ''}${pages ? `<span>${plural(pages, 'page')}</span>` : ''}${size ? `<span>${fmtSize(size)}</span>` : ''}<span>${fmtCount(res ? dlTotal(res) : 0)} downloads</span><span>${fmtCount(res ? openTotal(res) : 0)} opens</span>${isPaperType(v.type) || (res && examTotal(res) > 0) ? `<span>${fmtCount(res ? examTotal(res) : 0)} exams</span>` : ''}</div>
         <div class="acts"><span class="btn">${icon('read')}Read</span><span class="btn btn-primary">${icon('download')}Download</span></div>
       </article>`;
     }
@@ -747,7 +761,7 @@
         : (a, b) => rank(a) - rank(b) || pos.get(b.id) - pos.get(a.id));
       return list;
     }
-    const get = { title: (r) => r.title.toLowerCase(), subject: (r) => sub(r).toLowerCase(), type: (r) => String(r.type), year: (r) => Number(r.year) || 0, downloads: dlTotal, updated: (r) => r.updated || r.added || '' }[key];
+    const get = { title: (r) => r.title.toLowerCase(), subject: (r) => sub(r).toLowerCase(), type: (r) => String(r.type), year: (r) => Number(r.year) || 0, downloads: dlTotal, opens: openTotal, exams: examTotal, updated: (r) => r.updated || r.added || '' }[key];
     list.sort((a, b) => { const x = get(a), y = get(b); return (x < y ? -1 : x > y ? 1 : 0) * dir; });
     return list;
   }
@@ -789,7 +803,9 @@
         <td class="c-type dim">${esc(r.type || 'Not set')}</td>
         <td class="c-year dim">${esc(r.year || '–')}</td>
         <td class="c-st"><div class="st"><span class="badge ${r.draft ? 'draft' : 'live'}">${r.draft ? 'Draft' : 'Live'}</span>${isNew && !r.draft ? '<span class="badge new">New</span>' : ''}${tier && !r.draft ? `<span class="badge pop t-${esc(tier.id)}">${esc(tier.name)}</span>` : ''}${timerBadge(r)}</div></td>
-        <td class="c-dl dim" data-l="Downloads" title="${esc((r.downloads || 0) + ' starting + ' + (state.live[r.id] || 0) + ' counted')}">${fmtCount(dlTotal(r))}</td>
+        <td class="c-dl dim" data-l="Downloads" title="${esc((r.downloads || 0) + ' starting + ' + (state.live[r.id] || 0) + ' live')}">${fmtCount(dlTotal(r))}</td>
+        <td class="c-open dim" data-l="Opens" title="${esc((r.opens || 0) + ' starting + ' + (state.opens[r.id] || 0) + ' live')}">${fmtCount(openTotal(r))}</td>
+        <td class="c-exam dim" data-l="Exams" title="${esc((r.exams || 0) + ' starting + ' + (state.exams[r.id] || 0) + ' live')}">${isPaperType(r.type) || examTotal(r) > 0 ? fmtCount(examTotal(r)) : '–'}</td>
         <td class="c-up dim" data-l="Updated">${esc(fmtDate(r.updated || r.added))}</td>
         <td class="c-act">
           <button class="ib" data-act="preview" type="button" aria-label="Preview ${esc(r.title)}" title="Preview">${icon('read')}</button>
@@ -797,8 +813,13 @@
           <button class="ib del" data-act="delete" type="button" aria-label="Delete ${esc(r.title)}" title="Delete">${icon('trash')}</button>
         </td></tr>`;
     });
-    $('#rows').innerHTML = rows.join('') || `<tr class="empty-row"><td colspan="9">${state.data.resources.length ? 'No resources match these filters.' : 'No resources yet. Upload your first PDF.'}</td></tr>`;
-    $('#libHint').textContent = list.length ? `${plural(list.length, 'resource')} shown. Downloads are the starting count plus live clicks.` : '';
+    $('#rows').innerHTML = rows.join('') || `<tr class="empty-row"><td colspan="11">${state.data.resources.length ? 'No resources match these filters.' : 'No resources yet. Upload your first PDF.'}</td></tr>`;
+    const totDl = list.reduce((a, r) => a + dlTotal(r), 0);
+    const totOpen = list.reduce((a, r) => a + openTotal(r), 0);
+    const totExam = list.reduce((a, r) => a + examTotal(r), 0);
+    const setStat = (sel, n) => { const el = $(sel); if (el) { el.textContent = fmtCount(n); el.title = n.toLocaleString('en-IN'); } };
+    setStat('#stDl', totDl); setStat('#stOpen', totOpen); setStat('#stExam', totExam);
+    $('#libHint').textContent = list.length ? `${plural(list.length, 'resource')} shown. Totals above reflect the current filter (starting counts plus live Firestore counts).` : '';
     const n = state.selected.size;
     $('#bulkBar').hidden = !n; $('#bulkN').textContent = n + ' selected';
     const all = $('#selAll'); all.checked = list.length > 0 && list.every((r) => state.selected.has(r.id));
@@ -897,7 +918,12 @@
     const k = b.dataset.sort; state.sort = { key: k, dir: state.sort.key === k ? -state.sort.dir : (k === 'title' || k === 'subject' || k === 'type' ? 1 : -1) };
     renderLibrary();
   });
-  const SORTS = { upload: { key: 'upload', dir: 1 }, site: { key: 'site', dir: 1 }, updated: { key: 'updated', dir: -1 }, title: { key: 'title', dir: 1 }, year: { key: 'year', dir: -1 }, downloads: { key: 'downloads', dir: -1 } };
+  const SORTS = { upload: { key: 'upload', dir: 1 }, site: { key: 'site', dir: 1 }, updated: { key: 'updated', dir: -1 }, title: { key: 'title', dir: 1 }, year: { key: 'year', dir: -1 }, downloads: { key: 'downloads', dir: -1 }, opens: { key: 'opens', dir: -1 }, exams: { key: 'exams', dir: -1 } };
+  $('#refreshCountsBtn').addEventListener('click', async () => {
+    const b = $('#refreshCountsBtn'); b.disabled = true;
+    try { await loadCounts(true); toast('Counts refreshed from Firestore'); }
+    finally { b.disabled = false; }
+  });
   $('#fSort').addEventListener('change', (e) => { state.sort = Object.assign({}, SORTS[e.target.value]); renderLibrary(); });
   $('#selAll').addEventListener('change', (e) => { filtered().forEach((r) => (e.target.checked ? state.selected.add(r.id) : state.selected.delete(r.id))); renderLibrary(); });
   $('#rows').addEventListener('click', (e) => {

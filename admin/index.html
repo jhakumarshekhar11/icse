@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#000000">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://api.github.com https://firestore.googleapis.com https://analyticsdata.googleapis.com https://accounts.google.com blob: data:; frame-src https://accounts.google.com/gsi/; worker-src 'self' blob:; base-uri 'self'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://cloudflareinsights.com https://api.github.com https://firestore.googleapis.com https://analyticsdata.googleapis.com https://accounts.google.com blob: data:; frame-src https://accounts.google.com/gsi/; worker-src 'self' blob:; base-uri 'self'; form-action 'none'; object-src 'none'">
   <script src="/assets/js/theme-boot.js"></script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -108,10 +108,16 @@
           <select id="fSubject" aria-label="Subject"></select>
           <select id="fType" aria-label="Type"></select>
           <select id="fYear" aria-label="Year"></select>
-          <select id="fSort" aria-label="Sort by"><option value="updated">Recently updated</option><option value="upload">Upload order, oldest first</option><option value="site">Site order, by subject</option><option value="title">Title, A to Z</option><option value="year">Year, newest first</option><option value="downloads">Most downloaded</option></select>
+          <select id="fSort" aria-label="Sort by"><option value="updated">Recently updated</option><option value="upload">Upload order, oldest first</option><option value="site">Site order, by subject</option><option value="title">Title, A to Z</option><option value="year">Year, newest first</option><option value="downloads">Most downloaded</option><option value="opens">Most opened</option><option value="exams">Most timed exams</option></select>
           <select id="fStatus" aria-label="Status">
             <option value="">All statuses</option><option value="live">Live</option><option value="draft">Draft</option><option value="timer">Has a timer</option>
           </select>
+        </div>
+        <div class="lib-stats glass" id="libStats" aria-label="Counter totals">
+          <div class="lib-stat"><span class="lb">Downloads</span><b id="stDl">0</b></div>
+          <div class="lib-stat"><span class="lb">Opens</span><b id="stOpen">0</b></div>
+          <div class="lib-stat"><span class="lb">Timed exams</span><b id="stExam">0</b></div>
+          <button class="btn" id="refreshCountsBtn" type="button" title="Fetch latest counts from Firestore">Refresh counts</button>
         </div>
         <div class="bulk glass" id="bulkBar" hidden>
           <b id="bulkN"></b>
@@ -129,6 +135,8 @@
               <th><button class="th" data-sort="year">Year</button></th>
               <th>Status</th>
               <th><button class="th" data-sort="downloads">Downloads</button></th>
+              <th><button class="th" data-sort="opens">Opens</button></th>
+              <th><button class="th" data-sort="exams">Exams</button></th>
               <th><button class="th" data-sort="updated">Updated</button></th>
               <th class="c-act"><span class="sr">Actions</span></th>
             </tr></thead>
