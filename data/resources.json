@@ -6385,6 +6385,98 @@
         "labour"
       ],
       "minutes": 120
+    },
+    {
+      "id": "biology-2019-specimen-paper",
+      "title": "ICSE SPECIMEN 2019 Biology",
+      "subject": "biology",
+      "class": "X",
+      "type": "Specimen Papers",
+      "year": 2019,
+      "file": "/pdfs/biology-2019-specimen-paper.pdf",
+      "pages": 10,
+      "size_kb": 539,
+      "added": "2026-12-07",
+      "updated": "2026-12-07",
+      "downloads": 0,
+      "description": "Specimen paper of Biology 2019. Covers chromosomes, reproductive system and cell division.",
+      "tags": [
+        "chromosomes",
+        "reproductive system",
+        "cell division",
+        "hypo secretion",
+        "follow",
+        "study"
+      ],
+      "minutes": 120
+    },
+    {
+      "id": "chemistry-2019-specimen-paper",
+      "title": "ICSE SPECIMEN 2019 Chemistry",
+      "subject": "chemistry",
+      "class": "X",
+      "type": "Specimen Papers",
+      "year": 2019,
+      "file": "/pdfs/chemistry-2019-specimen-paper.pdf",
+      "pages": 8,
+      "size_kb": 331,
+      "added": "2026-12-07",
+      "updated": "2026-12-07",
+      "downloads": 0,
+      "description": "Specimen paper of Chemistry 2019. Covers nitric acid, ammonia, hydrogen chloride and sulphuric acid.",
+      "tags": [
+        "nitric acid",
+        "ammonia",
+        "hydrogen chloride",
+        "sulphuric acid",
+        "periodic table",
+        "covalent compounds"
+      ]
+    },
+    {
+      "id": "commercialstudies-2019-specimen-paper",
+      "title": "ICSE SPECIMEN 2019 Commercial Studies",
+      "subject": "commercialstudies",
+      "class": "X",
+      "type": "Specimen Papers",
+      "year": 2019,
+      "file": "/pdfs/commercialstudies-2019-specimen-paper.pdf",
+      "pages": 4,
+      "size_kb": 229,
+      "added": "2026-12-07",
+      "updated": "2026-12-07",
+      "downloads": 0,
+      "description": "Specimen paper of Commercial Studies 2019. Covers insurance, advertising and e commerce.",
+      "tags": [
+        "insurance",
+        "advertising",
+        "e commerce"
+      ],
+      "minutes": 120
+    },
+    {
+      "id": "physics-2018-specimen-paper",
+      "title": "ICSE SPECIMEN 2018 Physics",
+      "subject": "physics",
+      "class": "X",
+      "type": "Specimen Papers",
+      "year": 2018,
+      "file": "/pdfs/physics-2018-specimen-paper.pdf",
+      "pages": 5,
+      "size_kb": 345,
+      "added": "2026-12-07",
+      "updated": "2026-12-07",
+      "downloads": 0,
+      "description": "Specimen paper of Physics 2018. Covers sound, lens, specific heat capacity and echo.",
+      "tags": [
+        "sound",
+        "lens",
+        "specific heat capacity",
+        "echo",
+        "pulley",
+        "latent heat"
+      ],
+      "minutes": 120
     }
   ],
   "examDefaults": {
