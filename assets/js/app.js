@@ -1334,8 +1334,8 @@
     d.querySelector('[data-req-text]').focus();
   }
 
-  /* ---------- 4-minute timed exam prompt ---------- */
-  const EXAM_NUDGE_MS = 4 * 60 * 1000;
+  /* ---------- 3-minute timed exam prompt ---------- */
+  const EXAM_NUDGE_MS = 3 * 60 * 1000;
   let examPromptIv = 0, examPromptPaperId = null, examPromptElapsed = 0, examPromptLast = 0;
 
   function stopExamPromptTimer() {
