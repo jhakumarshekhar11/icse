@@ -5444,6 +5444,36 @@
         "discuss"
       ],
       "minutes": 120
+    },
+    {
+      "id": "physical-education-2017-specimen-paper",
+      "title": "ICSE 2017 PED",
+      "subject": "physical-education",
+      "class": "X",
+      "type": "Specimen Papers",
+      "year": 2017,
+      "file": "/pdfs/physical-education-2017-specimen-paper.pdf",
+      "pages": 9,
+      "size_kb": 109,
+      "added": "2026-12-07",
+      "updated": "2026-12-07",
+      "downloads": 0,
+      "description": "Specimen paper of Physical Education 2017.",
+      "tags": [
+        "player",
+        "hockey",
+        "situations",
+        "game",
+        "hand signals",
+        "ball becomes dead",
+        "play",
+        "kick",
+        "goal",
+        "foul",
+        "umpire",
+        "duties"
+      ],
+      "minutes": 120
     }
   ],
   "examDefaults": {
