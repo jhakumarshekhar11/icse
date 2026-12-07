@@ -5652,6 +5652,35 @@
         "muslim league"
       ],
       "minutes": 120
+    },
+    {
+      "id": "geography-2017-previous-year-paper",
+      "title": "ICSE 2017 Geography",
+      "subject": "geography",
+      "class": "X",
+      "type": "Previous Year Papers",
+      "year": 2017,
+      "file": "/pdfs/geography-2017-previous-year-paper.pdf",
+      "pages": 9,
+      "size_kb": 616,
+      "added": "2026-12-07",
+      "updated": "2026-12-07",
+      "downloads": 0,
+      "description": "PYQ of Geography 2017. Covers cotton, irrigation, survey of india and monsoon.",
+      "tags": [
+        "cotton",
+        "irrigation",
+        "survey of india",
+        "monsoon",
+        "map of india",
+        "map work",
+        "natural vegetation",
+        "india map sheet",
+        "industry",
+        "grid square",
+        "soil",
+        "region"
+      ]
     }
   ],
   "examDefaults": {
