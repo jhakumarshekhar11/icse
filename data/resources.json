@@ -5363,6 +5363,35 @@
       "minutes": 120,
       "marks": 100,
       "msFrom": 18
+    },
+    {
+      "id": "physics-2017-previous-year-paper",
+      "title": "ICSE 2017 Physics",
+      "subject": "physics",
+      "class": "X",
+      "type": "Previous Year Papers",
+      "year": 2017,
+      "file": "/pdfs/physics-2017-previous-year-paper.pdf",
+      "pages": 7,
+      "size_kb": 145,
+      "added": "2026-12-07",
+      "updated": "2026-12-07",
+      "downloads": 0,
+      "description": "PYQ of Physics 2017. Covers force, specific heat capacity, echo and lens.",
+      "tags": [
+        "force",
+        "specific heat capacity",
+        "echo",
+        "lens",
+        "pulley",
+        "radioactivity",
+        "refractive index",
+        "ohm s law",
+        "latent heat",
+        "water",
+        "mass",
+        "energy"
+      ]
     }
   ],
   "examDefaults": {
