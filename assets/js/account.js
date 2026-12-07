@@ -531,7 +531,16 @@
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
     return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
   }
+  let adminFlag = LS.get('icse:is_admin') === '1';
   function showAdmin(on) {
+    adminFlag = !!on;
+    if (adminFlag) {
+      LS.set('icse:is_admin', '1');
+      document.querySelectorAll('#toasts .toast.ask, .consent').forEach((n) => n.remove());
+    } else {
+      LS.del('icse:is_admin');
+    }
+    emit('account:admin', { isAdmin: adminFlag });
     if (!on) { if (adminBtn) { adminBtn.remove(); adminBtn = null; } return; }
     if (adminBtn || !navIn) return;
     adminBtn = h('a', { class: 'pill admin-pill', href: '/admin/', title: 'Open the admin page (it asks for your GitHub token)', html: ICON.shield + '<span class="lbl">Admin</span>' });
@@ -941,6 +950,7 @@
     logout,
     user: publicUser,
     signedIn,
+    isAdmin: () => adminFlag,
     recent,
     forget,
     confirmFinish,

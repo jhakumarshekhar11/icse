@@ -28,8 +28,9 @@
 
   // One-time notice
   var KEY = 'icse:notice:stats';
-  try { if (localStorage.getItem(KEY)) return; } catch (e) {}
+  try { if (localStorage.getItem(KEY) || localStorage.getItem('icse:is_admin') === '1') return; } catch (e) {}
   function show() {
+    try { if (localStorage.getItem('icse:is_admin') === '1' || (window.Account && window.Account.isAdmin && window.Account.isAdmin())) return; } catch (e) {}
     var b = document.createElement('div');
     b.className = 'consent glass'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Visitor statistics notice');
     var p = document.createElement('p');

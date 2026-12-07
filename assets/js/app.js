@@ -986,7 +986,17 @@
 
   const nudgeDone = (k) => !!store.get(k, '');
   const markNudge = (k, v = '1') => { store.set(k, v); session.set(NUDGE.sess, '1'); };
-  const canNudge = () => !session.get(NUDGE.sess) && !document.querySelector('#toasts .toast.ask');
+  const isAdminUser = () => {
+    if (window.Account && Account.isAdmin && Account.isAdmin()) return true;
+    try { return localStorage.getItem('icse:is_admin') === '1'; } catch { return false; }
+  };
+  const canNudge = () => !isAdminUser() && !session.get(NUDGE.sess) && !document.querySelector('#toasts .toast.ask');
+  addEventListener('account:admin', (e) => {
+    if (e.detail && e.detail.isAdmin) {
+      clearTimeout(nudgeTimer);
+      document.querySelectorAll('#toasts .toast.ask').forEach((n) => n.remove());
+    }
+  });
 
   function showAskToast(msg, buttons) {
     if (!canNudge()) return false;
