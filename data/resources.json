@@ -5593,6 +5593,35 @@
         "never"
       ],
       "minutes": 120
+    },
+    {
+      "id": "maths-2017-previous-year-paper",
+      "title": "ICSE 2017 Mathematics",
+      "subject": "maths",
+      "class": "X",
+      "type": "Previous Year Papers",
+      "year": 2017,
+      "file": "/pdfs/maths-2017-previous-year-paper.pdf",
+      "pages": 7,
+      "size_kb": 404,
+      "added": "2026-12-07",
+      "updated": "2026-12-07",
+      "downloads": 0,
+      "description": "PYQ of Mathematics 2017. Covers matrix and ogive.",
+      "tags": [
+        "matrix",
+        "ogive",
+        "sales tax",
+        "nearest whole number",
+        "price",
+        "amount",
+        "workers",
+        "points",
+        "triangle",
+        "line",
+        "axis",
+        "account"
+      ]
     }
   ],
   "examDefaults": {
