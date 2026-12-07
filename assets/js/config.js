@@ -20,8 +20,8 @@ window.ICSE_CONFIG = {
 
   // Badges
   newDays: 15,          // "New" if added within this many days
-  // Download tiers, lowest first. A paper shows ONE badge: the highest tier it has reached by downloads, or the
-  // tier set on it in the admin page (whichever is higher). "id" is stored in resources.json, "min" is the download
+  // View tiers, lowest first. A paper shows ONE badge: the highest tier it has reached by views (opens), or the
+  // tier set on it in the admin page (whichever is higher). "id" is stored in resources.json, "min" is the view
   // count, "color" tints the badge and "note" is the tooltip. "code": true gives a code-style badge. Keep ids short and without spaces.
   tiers: [
     { id: "null", name: "The Null Pointer", min: 5, color: "#7A869A", note: "You have to start somewhere, even if it points to nothing yet." },
@@ -112,7 +112,7 @@ window.ICSE_CONFIG.applyTiers = function (data) {
   C.tiers = (data && Array.isArray(data.tiers) && data.tiers.length) ? data.tiers : C.defaultTiers;
 };
 
-// tierOf(resource, downloadCount): the highest tier that applies, or null.
+// tierOf(resource, viewCount): the highest tier that applies, or null.
 // resource.tier (set in the admin) is a minimum; the old "popular": true flag counts as the lowest tier.
 window.ICSE_CONFIG.tierOf = function (r, n) {
   var C = window.ICSE_CONFIG, t = C.tiers || [], best = -1;

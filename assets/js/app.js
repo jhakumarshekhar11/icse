@@ -43,7 +43,7 @@
   const fmtSize = (kb) => (kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB');
   const daysAgo = (r) => Math.floor((Date.now() - r._date) / 864e5);
   const isNew = (r) => daysAgo(r) <= CFG.newDays;
-  const tierOf = (r) => CFG.tierOf(r, dlCount(r));
+  const tierOf = (r) => CFG.tierOf(r, openCount(r));
   const tierRank = (r) => { const t = tierOf(r), list = CFG.tiers || []; return t ? list.indexOf(t) : -1; };
   const fileName = (r) => slug(r.title) + '.pdf';
   const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
@@ -197,8 +197,8 @@
       year: (a, b) => Number(b.year) - Number(a.year) || b._date - a._date || a.title.localeCompare(b.title),
       // Oldest added: earliest upload date first
       old: (a, b) => a._date - b._date || a.title.localeCompare(b.title),
-      // Tier Rank: highest achievement tier first, ties broken by download count then title
-      tier: (a, b) => tierRank(b) - tierRank(a) || dlCount(b) - dlCount(a) || a.title.localeCompare(b.title)
+      // Tier Rank: highest achievement tier first, ties broken by view (open) count then title
+      tier: (a, b) => tierRank(b) - tierRank(a) || openCount(b) - openCount(a) || a.title.localeCompare(b.title)
     }[state.sort] || ((a, b) => Number(b.year) - Number(a.year) || a.title.localeCompare(b.title));
     // With no filter or search active, "Latest year" groups by subject in the order set in config.js (subjectOrder),
     // and sorts by year inside each subject. "Oldest added" and "Tier Rank" sort the whole list exactly as
@@ -524,7 +524,10 @@
   // or papers stay stuck in whatever (wrong) order they first rendered in until something else
   // happens to trigger a re-render (e.g. clicking the sort button again).
   function afterCounts() {
-    if (state.sort === 'tier' && state.byId.size) renderGrid();
+    refreshCounts();
+  }
+  function afterActivity() {
+    if (state.byId.size) { renderChips(); renderGrid(); renderStrip(); }
     else refreshCounts();
   }
   async function loadCounts() {
@@ -543,11 +546,11 @@
   async function loadActivity() {
     const c = CFG.counter, C = window.ICSE_COUNTER;
     const cache = store.get('icse:counts3', null);
-    if (cache && Date.now() - cache.t < (c.cacheMinutes || 10) * 6e4) { state.opens = cache.o || {}; state.exams = cache.e || {}; refreshCounts(); return; }
+    if (cache && Date.now() - cache.t < (c.cacheMinutes || 10) * 6e4) { state.opens = cache.o || {}; state.exams = cache.e || {}; afterActivity(); return; }
     const v = await C.fetchActivity();
     if (v) { state.opens = v.opens; state.exams = v.exams; store.set('icse:counts3', { t: Date.now(), o: v.opens, e: v.exams }); }
     else if (cache) { state.opens = cache.o || {}; state.exams = cache.e || {}; }
-    refreshCounts();
+    afterActivity();
   }
   // counter.js says "icse:counted" when it takes an open or an exam start: show it on the card at once
   addEventListener('icse:counted', (e) => {
@@ -556,7 +559,7 @@
     map[d.id] = (map[d.id] || 0) + 1;
     const cache = store.get('icse:counts3', null), k = exam ? 'e' : 'o';
     if (cache) { cache[k] = cache[k] || {}; cache[k][d.id] = (cache[k][d.id] || 0) + 1; store.set('icse:counts3', cache); }
-    refreshCounts();
+    if (!exam) afterActivity(); else refreshCounts();
   });
   // The reader opening is the one place every way in goes through: the Read button, a share link, Resume,
   // a timed exam, the search page. Counted once per paper per tab session (see counter.js).

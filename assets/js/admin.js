@@ -41,7 +41,7 @@
   const MARKS_OK = (n) => Number.isInteger(n) && n >= 10 && n <= 200;
   const fmtMins = (m) => (m >= 60 ? Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : '') : m + 'm');
   const codeText = (s) => [s.code, s.altCode].filter(Boolean).join(', ');
-  const tierOpts = (autoLabel) => `<option value="">${autoLabel}</option>` + (CFG.tiers || []).map((t) => `<option value="${esc(t.id)}">${esc(t.name)} (${t.min}+ downloads)</option>`).join('');
+  const tierOpts = (autoLabel) => `<option value="">${autoLabel}</option>` + (CFG.tiers || []).map((t) => `<option value="${esc(t.id)}">${esc(t.name)} (${t.min}+ views)</option>`).join('');
   const dlTotal = (r) => (r.downloads || 0) + (state.live[r.id] || 0);
   const openTotal = (r) => (r.opens || 0) + (state.opens[r.id] || 0);
   const examTotal = (r) => (r.exams || 0) + (state.exams[r.id] || 0);
@@ -391,7 +391,7 @@
           <div class="field"><label>Year</label><input type="number" data-f="year" min="1990" max="2100" inputmode="numeric"></div>
           <div class="field"><label>Class</label><input type="text" data-f="cls" maxlength="6" value="X"></div>
           <div class="field"><label>Added on</label><input type="date" data-f="added"></div>
-          <div class="field"><label>Badge</label><select data-f="tier">${tierOpts('Automatic (by downloads)')}</select><div class="sub">A paper shows only its highest tier. This sets the lowest it can show.</div></div>
+          <div class="field"><label>Badge</label><select data-f="tier">${tierOpts('Automatic (by views)')}</select><div class="sub">A paper shows only its highest tier. This sets the lowest it can show.</div></div>
           <div class="field full"><label>Link name (share link)</label><input type="text" data-f="id" maxlength="80" spellcheck="false" ${edit ? 'disabled' : ''}><div class="sub" data-el="idSub"></div></div>
           <div class="field full"><label>Description</label><textarea data-f="desc" maxlength="240" placeholder="One line about what is inside."></textarea><div class="sub" data-el="descSub"></div></div>
           <div class="field full xbox" data-el="xbox" hidden>
@@ -495,7 +495,7 @@
       const isNewB = v.added && (Date.now() - new Date(v.added + 'T00:00:00')) / 864e5 <= CFG.newDays;
       const pages = st.pdf ? st.pdf.pages : res && res.pages, size = st.pdf ? st.pdf.size_kb : res && res.size_kb;
       return `<article class="card glass gh" style="--accent:${esc(accent)}">
-        <div class="tags"><span class="sj"><i class="dot"></i>${esc(s ? s.name : 'Subject')}</span><span class="ty">${esc(v.type || 'Type')}</span>${isNewB ? '<span class="badge new">New</span>' : ''}${(() => { const t = CFG.tierOf({ tier: v.tier }, (res && dlTotal(res)) || 0); return t ? `<span class="badge pop t-${esc(t.id)}">${esc(t.name)}</span>` : ''; })()}</div>
+        <div class="tags"><span class="sj"><i class="dot"></i>${esc(s ? s.name : 'Subject')}</span><span class="ty">${esc(v.type || 'Type')}</span>${isNewB ? '<span class="badge new">New</span>' : ''}${(() => { const t = CFG.tierOf({ tier: v.tier }, (res && openTotal(res)) || 0); return t ? `<span class="badge pop t-${esc(t.id)}">${esc(t.name)}</span>` : ''; })()}</div>
         <h3><a>${esc(v.title || 'Untitled resource')}</a></h3>
         <p class="desc">${esc(v.description || 'Your description appears here.')}</p>
         <div class="facts"><span>Class ${esc(v.cls)}, ${isNaN(v.year) ? 'year' : v.year}</span>${s && codeText(s) ? `<span>Code ${esc(codeText(s))}</span>` : ''}${pages ? `<span>${plural(pages, 'page')}</span>` : ''}${size ? `<span>${fmtSize(size)}</span>` : ''}<span>${fmtCount(res ? dlTotal(res) : 0)} downloads</span><span>${fmtCount(res ? openTotal(res) : 0)} opens</span>${isPaperType(v.type) || (res && examTotal(res) > 0) ? `<span>${fmtCount(res ? examTotal(res) : 0)} exams</span>` : ''}</div>
@@ -799,7 +799,7 @@
           </div>
           <div class="field"><label>Class</label><input type="text" data-sf="cls" maxlength="6" value="X"></div>
           <div class="field"><label>Added on</label><input type="date" data-sf="added" value="${esc(st.added)}"></div>
-          <div class="field"><label>Badge</label><select data-sf="tier">${tierOpts('Automatic (by downloads)')}</select></div>
+          <div class="field"><label>Badge</label><select data-sf="tier">${tierOpts('Automatic (by views)')}</select></div>
         </div>
       </div>
 
@@ -1479,7 +1479,7 @@
     const rows = list.map((r) => {
       const s = subj(r.subject), sel = state.selected.has(r.id);
       const isNew = r.added && (Date.now() - new Date(r.added + 'T00:00:00')) / 864e5 <= CFG.newDays;
-      const tier = CFG.tierOf(r, dlTotal(r));
+      const tier = CFG.tierOf(r, openTotal(r));
       return `<tr data-id="${esc(r.id)}" class="${sel ? 'sel' : ''}">
         <td class="c-sel"><input type="checkbox" data-sel ${sel ? 'checked' : ''} aria-label="Select ${esc(r.title)}"></td>
         <td class="c-title"><button class="ttl" data-act="edit" type="button">${esc(r.title)}</button><span class="id">${esc(r.id)}</span></td>
@@ -1570,7 +1570,7 @@
         <div class="field"><label>Subject</label><select data-b="subject">${sOpts}</select></div>
         <div class="field"><label>Type</label><select data-b="type">${tOpts}</select></div>
         <div class="field"><label>Year</label><input type="number" data-b="year" min="1990" max="2100" placeholder="No change"></div>
-        <div class="field"><label>Badge</label><select data-b="tier"><option value="">No change</option>${(CFG.tiers || []).map((t) => `<option value="${esc(t.id)}">Set to ${esc(t.name)}</option>`).join('')}<option value="auto">Automatic (by downloads)</option></select></div>
+        <div class="field"><label>Badge</label><select data-b="tier"><option value="">No change</option>${(CFG.tiers || []).map((t) => `<option value="${esc(t.id)}">Set to ${esc(t.name)}</option>`).join('')}<option value="auto">Automatic (by views)</option></select></div>
         <div class="field"><label>Status</label><select data-b="status"><option value="">No change</option><option value="live">Publish</option><option value="draft">Move to drafts</option></select></div>
       </div>
       <div class="row-acts"><button class="btn" data-no type="button">Cancel</button><button class="btn btn-primary" data-yes type="button">Apply to ${ids.length}</button></div>`, { cls: 'mid' });
@@ -1741,21 +1741,21 @@
   function renderTiers() {
     const box = $('#tierList'), t = state.tiers; if (!box || !t) return;
     const count = (id) => state.data.resources.filter((r) => r.tier === id).length;
-    box.innerHTML = (t.items.length ? '<div class="trow tier head" aria-hidden="true"><span></span><span>Tier name</span><span>Downloads</span><span>Tooltip note</span><span>Code</span><span></span></div>' : '') + t.items.map((x, i) => {
+    box.innerHTML = (t.items.length ? '<div class="trow tier head" aria-hidden="true"><span></span><span>Tier name</span><span>Views</span><span>Tooltip note</span><span>Code</span><span></span></div>' : '') + t.items.map((x, i) => {
       const n = x.isNew ? 0 : count(x.id);
       return `<div class="trow tier" data-i="${i}">
         <input type="color" value="${esc(x.color)}" data-k="color" aria-label="Colour for ${esc(x.name || 'tier ' + (i + 1))}">
         <label class="fld f-name"><span>Name</span><input type="text" value="${esc(x.name)}" data-k="name" maxlength="60" placeholder="Tier name" aria-label="Tier name"></label>
-        <label class="fld f-min"><span>Downloads</span><input type="number" min="1" max="1000000" step="1" inputmode="numeric" value="${esc(x.min)}" data-k="min" aria-label="Download threshold for ${esc(x.name || 'this tier')}"></label>
+        <label class="fld f-min"><span>Views</span><input type="number" min="1" max="1000000" step="1" inputmode="numeric" value="${esc(x.min)}" data-k="min" aria-label="View threshold for ${esc(x.name || 'this tier')}"></label>
         <label class="fld f-note"><span>Tooltip note</span><input type="text" value="${esc(x.note)}" data-k="note" maxlength="160" placeholder="Shown on hover" aria-label="Tooltip note for ${esc(x.name || 'this tier')}"></label>
         <label class="fld f-codechk"><span>Code</span><input type="checkbox" data-k="code" ${x.code ? 'checked' : ''} aria-label="Code-style badge for ${esc(x.name || 'this tier')}"></label>
         <button class="ib del" type="button" data-k="del" ${n ? 'disabled title="Remove this tier from resources first"' : 'title="Remove tier"'} aria-label="Remove ${esc(x.name || 'this tier')}">${icon('trash')}</button>
       </div>`;
     }).join('') || '<p class="hint">No tiers yet.</p>';
     $('#tierSave').disabled = !t.dirty; $('#tierReset').disabled = !t.dirty;
-    $('#tierHint').textContent = t.dirty ? 'Unsaved changes. Tiers are shown lowest to highest; saving reorders them by download threshold.' : 'Badge colours and thresholds shown here are what the public site and the Edit sheet use right now.';
+    $('#tierHint').textContent = t.dirty ? 'Unsaved changes. Tiers are shown lowest to highest; saving reorders them by view threshold.' : 'Badge colours and thresholds shown here are what the public site and the Edit sheet use right now.';
   }
-  const tierDirty = () => { state.tiers.dirty = true; $('#tierSave').disabled = false; $('#tierReset').disabled = false; $('#tierHint').textContent = 'Unsaved changes. Tiers are shown lowest to highest; saving reorders them by download threshold.'; };
+  const tierDirty = () => { state.tiers.dirty = true; $('#tierSave').disabled = false; $('#tierReset').disabled = false; $('#tierHint').textContent = 'Unsaved changes. Tiers are shown lowest to highest; saving reorders them by view threshold.'; };
   $('#tierList').addEventListener('input', (e) => {
     const row = e.target.closest('.trow'); if (!row) return; const x = state.tiers.items[row.dataset.i]; const k = e.target.dataset.k;
     if (k === 'name' || k === 'color' || k === 'note') x[k] = e.target.value;
@@ -1791,7 +1791,7 @@
     if (!t.items.length) return toast('Add at least one tier, or every paper loses its badge.');
     if (names.some((n) => !n)) return toast('Every tier needs a name.');
     if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) return toast('Two tiers have the same name.');
-    if (t.items.some((x) => !Number.isInteger(x.min) || x.min < 1)) return toast('Each tier needs a whole-number download threshold of at least 1.');
+    if (t.items.some((x) => !Number.isInteger(x.min) || x.min < 1)) return toast('Each tier needs a whole-number view threshold of at least 1.');
     const taken = new Set(t.items.filter((x) => !x.isNew).map((x) => x.id));
     t.items.forEach((x) => { if (x.isNew) { let b = slug(x.name) || 'tier', id = b, n = 2; while (taken.has(id)) id = b + '-' + n++; x.id = id; taken.add(id); } });
     if (t.removedNames.length) {
@@ -1804,7 +1804,7 @@
     }
     const sorted = [...t.items].sort((a, b) => a.min - b.min);
     try {
-      await withBusy('Saving tiers', (step) => commitMutation('Update download tiers', (data) => {
+      await withBusy('Saving tiers', (step) => commitMutation('Update view tiers', (data) => {
         data.tiers = sorted.map((x) => {
           const o = { id: x.id, name: x.name.trim(), min: x.min, color: x.color || '#ffffff' };
           if (x.note.trim()) o.note = x.note.trim();
