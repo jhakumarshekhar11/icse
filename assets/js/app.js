@@ -275,13 +275,16 @@
     const meta = [r.type, r.year].filter(Boolean).map(esc).join(' &middot; ');
     return `
     <article class="mini glass gh" style="--accent:${esc(r.accent)}" data-id="${esc(r.id)}">
-      <div class="tl"><i class="dot"></i><span class="sn">${esc(r.subject_name)}</span>${badges(r)}</div>
-      <h3><a href="${esc(readHref(r))}" data-act="read">${esc(r.title)}</a></h3>
-      ${meta ? `<p class="meta">${meta}</p>` : ''}
+      <div class="tl">
+        <i class="dot"></i>
+        <span class="sn">${esc(r.subject_name)}</span>
+        ${meta ? `<span class="m-sep">&middot;</span><span class="m-meta">${meta}</span>` : ''}
+        ${badges(r)}
+      </div>
       <div class="row">
-        <span class="when">${esc(when(r))}</span>
+        <h3><a href="${esc(readHref(r))}" data-act="read" title="${esc(r.title)}">${esc(r.title)}</a></h3>
         <div class="m-acts">
-          <a class="btn" style="height:36px;padding:0 12px" href="${esc(readHref(r))}" data-act="read" aria-label="Read ${esc(r.title)}">${icon('read')}Read</a>
+          <a class="ib m-read" href="${esc(readHref(r))}" data-act="read" aria-label="Read ${esc(r.title)}" title="Read">${icon('read')}</a>
           ${dlMini(r)}
         </div>
       </div>
