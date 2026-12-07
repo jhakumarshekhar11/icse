@@ -5474,6 +5474,36 @@
         "duties"
       ],
       "minutes": 120
+    },
+    {
+      "id": "biology-2017-specimen-paper",
+      "title": "ICSE 2017 Biology",
+      "subject": "biology",
+      "class": "X",
+      "type": "Specimen Papers",
+      "year": 2017,
+      "file": "/pdfs/biology-2017-specimen-paper.pdf",
+      "pages": 8,
+      "size_kb": 187,
+      "added": "2026-12-07",
+      "updated": "2026-12-07",
+      "downloads": 0,
+      "description": "Specimen paper of Biology 2017. Covers chromosomes, cell division and reproductive system.",
+      "tags": [
+        "chromosomes",
+        "cell division",
+        "reproductive system",
+        "menstrual cycle",
+        "human beings",
+        "labelled",
+        "term",
+        "draw",
+        "water",
+        "stage",
+        "study",
+        "neat"
+      ],
+      "minutes": 120
     }
   ],
   "examDefaults": {
