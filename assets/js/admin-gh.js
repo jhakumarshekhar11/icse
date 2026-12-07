@@ -90,15 +90,26 @@
 
   async function headSha() { return (await api(`${R}/git/ref/heads/${encPath(C.branch)}`)).object.sha; }
 
-  // upserts: [{ path, base64 | text }], deletes: [path]
+  // upserts: [{ path, file | base64 | text }], deletes: [path]
   async function commit({ message, upserts = [], deletes = [], onStep = () => {} }) {
     const head = await headSha();
     const headCommit = await api(`${R}/git/commits/${head}`);
     const entries = [];
+    const totalFiles = upserts.filter((f) => f.file || f.base64).length;
+    let fileIdx = 0;
     for (const f of upserts) {
-      onStep(f.base64 ? 'Uploading ' + f.path.split('/').pop() : 'Saving the list');
-      const blob = await api(`${R}/git/blobs`, { method: 'POST', body: { content: f.base64 || f.text, encoding: f.base64 ? 'base64' : 'utf-8' } });
-      entries.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.sha });
+      if (f.file || f.base64) {
+        fileIdx++;
+        const name = f.path.split('/').pop();
+        onStep(totalFiles > 1 ? `Uploading ${fileIdx} of ${totalFiles}: ${name}` : 'Uploading ' + name);
+        const content = f.base64 || await fileToBase64(f.file);
+        const blob = await api(`${R}/git/blobs`, { method: 'POST', body: { content, encoding: 'base64' } });
+        entries.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.sha });
+      } else {
+        onStep('Saving the list');
+        const blob = await api(`${R}/git/blobs`, { method: 'POST', body: { content: f.text, encoding: 'utf-8' } });
+        entries.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.sha });
+      }
     }
     onStep('Preparing the commit');
     const del = deletes.map((p) => ({ path: p, mode: '100644', type: 'blob', sha: null }));

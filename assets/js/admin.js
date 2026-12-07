@@ -28,7 +28,7 @@
   const state = {
     user: null, data: { subjects: [], types: [], resources: [] }, live: {}, opens: {}, exams: {}, headMsg: '',
     sort: { key: 'updated', dir: -1 }, filters: { q: '', subject: '', type: '', year: '', status: '' },
-    selected: new Set(), tab: 'upload', last: Date.now(), tax: null, tiers: null, editor: null, urls: []
+    selected: new Set(), tab: 'upload', uploadMode: 'single', last: Date.now(), tax: null, tiers: null, editor: null, urls: []
   };
   const subj = (id) => state.data.subjects.find((s) => s.id === id);
   // Timed exam helpers. The reading logic is shared with the public site (exam.js exposes it as ExamCore).
@@ -337,8 +337,28 @@
     const t = await pagesText(doc); doc.destroy(); return t;
   }
 
+  /* ---------- shared upload helpers ---------- */
+  function patternedTitle(subjectId, type, year, fallback) {
+    const sj = subj(subjectId);
+    if (sj && year && /^(Specimen Papers|Previous Year Papers)$/.test(type)) {
+      return `ICSE ${type === 'Specimen Papers' ? 'SPECIMEN ' : ''}${year} ${sj.name}`;
+    }
+    return fallback || '';
+  }
+  function makeBaseId({ subject, year, type, title }) {
+    const parts = [subject, isNaN(year) || !year ? '' : year].filter(Boolean);
+    if (parts.length === 2) {
+      const t = type && type !== 'Question Papers' ? slug(type.replace(/s$/, '')) : '';
+      return slug(parts.join('-') + (t ? '-' + t : ''));
+    }
+    return slug(title).slice(0, 48) || 'resource';
+  }
+  function typePillLabel(t) {
+    return t === 'Previous Year Papers' ? 'Previous Year Papers (PYQ)' : t;
+  }
+
   /* ---------- editor (used for new uploads and for editing) ---------- */
-  function createEditor(host, { mode, res, onSaved }) {
+  function createEditor(host, { mode, res, onSaved, onSwitchBulk }) {
     const edit = mode === 'edit';
     const st = { file: null, pdf: null, url: null, autoId: !edit, guessed: false };
     host.innerHTML = `
@@ -346,8 +366,8 @@
       <div class="ed-main">
         <div class="drop${edit ? ' compact' : ''}" tabindex="0" role="button" data-el="drop" aria-label="${edit ? 'Replace the PDF' : 'Choose a PDF'}">
           ${icon('upload')}<b>${edit ? 'Replace the PDF' : 'Drop a PDF here, or click to choose'}</b>
-          <span>${edit ? 'Optional. ' : ''}One PDF at a time, up to ${AC.maxPdfMB} MB</span>
-          <input type="file" accept="application/pdf,.pdf" hidden data-el="file">
+          <span>${edit ? 'Optional. One PDF, up to ' + AC.maxPdfMB + ' MB' : 'Drop one PDF, or multiple PDFs to switch to bulk upload (up to ' + AC.maxPdfMB + ' MB each)'}</span>
+          <input type="file" accept="application/pdf,.pdf" ${edit ? '' : 'multiple'} hidden data-el="file">
         </div>
         <div class="fileinfo glass" data-el="info" ${edit ? '' : 'hidden'}>
           ${icon('file')}<div class="nm"><b data-el="fname"></b><span data-el="fmeta"></span></div>
@@ -604,10 +624,16 @@
     ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
     drop.addEventListener('drop', (e) => {
       const files = [...e.dataTransfer.files];
+      if (!edit && files.length > 1 && onSwitchBulk) { onSwitchBulk(files); return; }
       if (files.length > 1) toast('One PDF at a time. Using the first file.');
       if (files[0]) takeFile(files[0]);
     });
-    input.addEventListener('change', () => { if (input.files[0]) takeFile(input.files[0]); input.value = ''; });
+    input.addEventListener('change', () => {
+      const files = [...input.files];
+      input.value = '';
+      if (!edit && files.length > 1 && onSwitchBulk) { onSwitchBulk(files); return; }
+      if (files[0]) takeFile(files[0]);
+    });
 
     async function takeFile(file) {
       try {
@@ -729,10 +755,659 @@
   }
   let uid = 0;
 
-  function mountUpload() {
+  /* ---------- bulk uploader (any number of PDFs of the same type) ---------- */
+  function createBulkUploader(host, { initialFiles = null, onSaved } = {}) {
+    let nextKey = 1;
+    const st = {
+      type: '',
+      year: '',
+      cls: 'X',
+      added: today(),
+      tier: '',
+      items: [],
+      reading: 0,
+      readTotal: 0,
+      readDone: 0
+    };
+
+    host.innerHTML = `
+    <div class="bulk-up">
+      <div class="bulk-setup glass">
+        <div class="bulk-step">
+          <div class="bulk-step-h">
+            <h3>1. Choose paper type <span class="req">required</span></h3>
+            <span class="hint">Applies to every PDF in this batch. Upload all PYQs together, then switch to Specimen and upload all Specimens.</span>
+          </div>
+          <div class="type-pills" data-el="typePills" role="radiogroup" aria-label="Paper type for this batch"></div>
+        </div>
+        <div class="bulk-shared">
+          <div class="field">
+            <label>Year (optional default)</label>
+            <div class="yr-row">
+              <input type="number" data-sf="year" min="1990" max="2100" inputmode="numeric" placeholder="e.g. 2025">
+              <button class="btn sm" type="button" data-el="applyYear" title="Set this year on every queued paper">Apply to all</button>
+            </div>
+          </div>
+          <div class="field"><label>Class</label><input type="text" data-sf="cls" maxlength="6" value="X"></div>
+          <div class="field"><label>Added on</label><input type="date" data-sf="added" value="${esc(st.added)}"></div>
+          <div class="field"><label>Badge</label><select data-sf="tier">${tierOpts('Automatic (by downloads)')}</select></div>
+        </div>
+      </div>
+
+      <div class="drop bulk-drop" tabindex="0" role="button" data-el="drop" aria-label="Choose multiple PDF files">
+        ${icon('upload')}<b>Drop any number of PDFs here, or click to choose</b>
+        <span data-el="dropHint">Pick a paper type above, then drop as many PDFs as you like (up to ${AC.maxPdfMB} MB each).</span>
+        <input type="file" accept="application/pdf,.pdf" multiple hidden data-el="file">
+      </div>
+
+      <div class="bulk-prog glass" data-el="prog" hidden>
+        <div class="bulk-prog-top"><b data-el="progText">Reading PDFs</b><span data-el="progPct">0%</span></div>
+        <div class="bulk-prog-bar"><i data-el="progBar"></i></div>
+      </div>
+
+      <div class="bulk-list-head" data-el="listHead" hidden>
+        <div class="bulk-summary" data-el="summary"></div>
+        <div class="bulk-head-btns">
+          <button class="btn sm" type="button" data-el="toggleAll">Expand all</button>
+          <button class="btn sm danger" type="button" data-el="removeErrs" hidden>Remove failed</button>
+          <button class="btn sm" type="button" data-el="clearAll">Clear all</button>
+        </div>
+      </div>
+
+      <div class="bulk-list" data-el="list"></div>
+
+      <div class="bulk-actions glass" data-el="actions" hidden>
+        <div class="bulk-act-btns">
+          <button class="btn" type="button" data-ba="draft">Save all as drafts</button>
+          <button class="btn btn-primary" type="button" data-ba="publish">Publish all</button>
+        </div>
+        <p class="hint" data-el="actHint">All papers are uploaded in a single GitHub commit. You can undo the whole batch with one click.</p>
+      </div>
+    </div>`;
+
+    const el = (n) => host.querySelector(`[data-el="${n}"]`);
+    const sf = {}; $$('[data-sf]', host).forEach((n) => { sf[n.dataset.sf] = n; });
+
+    function renderTypePills() {
+      const box = el('typePills');
+      box.innerHTML = state.data.types.map((t) =>
+        `<button type="button" class="tpill" role="radio" aria-checked="${st.type === t}" data-tp="${esc(t)}">${esc(typePillLabel(t))}</button>`
+      ).join('') || '<span class="hint">No types found. Add types under Subjects and types.</span>';
+      el('dropHint').textContent = st.type
+        ? `Every PDF added here will be uploaded as ${st.type}. Up to ${AC.maxPdfMB} MB each.`
+        : `Pick a paper type above, then drop as many PDFs as you like (up to ${AC.maxPdfMB} MB each).`;
+    }
+
+    function idTakenElsewhere(id, excludeKey) {
+      if (!id) return false;
+      if (state.data.resources.some((r) => r.id === id)) return true;
+      return st.items.some((it) => it.key !== excludeKey && it.status === 'ready' && it.id === id);
+    }
+
+    function uniqueBatchId(base, excludeKey) {
+      const clean = base || 'resource';
+      let id = clean, n = 2;
+      while (idTakenElsewhere(id, excludeKey)) id = clean + '-' + n++;
+      return id;
+    }
+
+    function itemExamFields(it) {
+      if (!isPaperType(st.type)) return { minutes: undefined, marks: undefined, msFrom: undefined };
+      const xmin = parseInt(it.xmin, 10), xmarks = parseInt(it.xmarks, 10), xpage = parseInt(it.xpage, 10);
+      return {
+        minutes: MIN_OK(xmin) ? xmin : undefined,
+        marks: MARKS_OK(xmarks) ? xmarks : undefined,
+        msFrom: noSchemeType(st.type) ? undefined : it.xms === 'none' ? 0 : it.xms === 'page' && xpage >= 2 ? xpage : undefined
+      };
+    }
+
+    function applyTypeToItem(it) {
+      if (it.status !== 'ready') return;
+      const yr = parseInt(it.year, 10);
+      if (it.autoTitle) {
+        it.title = patternedTitle(it.subject, st.type, isNaN(yr) ? '' : yr, it.fallbackTitle) || it.fallbackTitle;
+      }
+      if (it.autoId) {
+        it.id = uniqueBatchId(makeBaseId({ subject: it.subject, year: yr, type: st.type, title: it.title }), it.key);
+      }
+      // Update tags & description from cached PDF analysis
+      if (it.kwResult && it.kwResult.hasText) {
+        const nos = noSchemeType(st.type);
+        const filteredTags = nos ? it.kwResult.tags.filter((t) => !/marking scheme|answer key/i.test(t)) : it.kwResult.tags;
+        if (it.autoTags) it.tags = filteredTags.slice(0, 6);
+        else if (nos) it.tags = it.tags.filter((t) => !/marking scheme|answer key/i.test(t));
+        if (it.autoDesc) {
+          const sj = subj(it.subject);
+          it.description = KW.describe({
+            subjectName: sj ? sj.name : '',
+            type: st.type,
+            year: isNaN(yr) ? '' : yr,
+            topics: it.kwResult.topics,
+            marking: it.kwResult.marking && !nos,
+            answerKey: it.kwResult.answerKey && !nos
+          });
+        }
+      }
+      // Update timed exam marking scheme default from cached PDF exam info
+      if (it.pdf && it.pdf.exam && isPaperType(st.type)) {
+        const info = it.pdf.exam, cfg = examCfg();
+        const lockable = X() && X().hasScheme({ type: st.type, year: yr }, cfg);
+        const nos = noSchemeType(st.type);
+        if (info.minutes && !it.xmin) it.xmin = String(info.minutes);
+        if (info.marks && !it.xmarks) it.xmarks = String(info.marks);
+        if (it.autoMs) {
+          if (info.scheme && lockable && !nos) { it.xms = 'page'; it.xpage = String(info.scheme); }
+          else { it.xms = 'auto'; it.xpage = ''; }
+        }
+      }
+    }
+
+    function checkItem(it, forLive) {
+      const errors = [], warnings = [];
+      if (it.status === 'error') { errors.push(it.readError || 'File could not be read.'); return { errors, warnings }; }
+      if (it.status !== 'ready') return { errors, warnings };
+      const miss = (msg) => (forLive ? errors : warnings).push(forLive ? msg : msg + ' (needed to publish)');
+      const title = (it.title || '').trim();
+      const id = (it.id || '').trim();
+      const yr = parseInt(it.year, 10);
+      if (!title) errors.push('Add a title.');
+      if (!it.subject) miss('Pick a subject.');
+      else if (!subj(it.subject)) errors.push(`Subject “${it.subject}” does not exist.`);
+      if (!st.type) miss('Pick a paper type at the top.');
+      else if (!state.data.types.includes(st.type)) errors.push(`Type “${st.type}” does not exist.`);
+      if (isNaN(yr)) miss('Enter the year.');
+      else if (yr < 1990 || yr > 2100) errors.push('Year must be between 1990 and 2100.');
+      else if (yr > new Date().getFullYear() + 1) warnings.push(`Year ${yr} is in the future.`);
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) errors.push('Link name: lowercase letters, numbers and single hyphens only.');
+      else if (state.data.resources.some((r) => r.id === id)) errors.push(`Link name “${id}” is already used on the site.`);
+      else if (st.items.some((o) => o.key !== it.key && o.status === 'ready' && o.id === id)) errors.push(`Link name “${id}” is duplicated in this batch.`);
+      if (title && state.data.resources.some((r) => r.title.trim().toLowerCase() === title.toLowerCase())) warnings.push('Another resource on the site already has this title.');
+      if (isPaperType(st.type)) {
+        const xmin = parseInt(it.xmin, 10), xmarks = parseInt(it.xmarks, 10), xpage = parseInt(it.xpage, 10);
+        if (String(it.xmin || '').trim() && !MIN_OK(xmin)) errors.push('Writing time must be 20 to 300 minutes.');
+        if (String(it.xmarks || '').trim() && !MARKS_OK(xmarks)) errors.push('Total marks must be 10 to 200.');
+        if (it.xms === 'page' && !noSchemeType(st.type)) {
+          if (!(xpage >= 2)) errors.push('Enter the marking scheme start page (2 or later).');
+          else if (it.pdf && xpage > it.pdf.pages) errors.push(`Marking scheme page ${xpage} exceeds ${it.pdf.pages} pages.`);
+        }
+      }
+      if (!(it.description || '').trim()) warnings.push('No description.');
+      if (!it.tags || !it.tags.length) warnings.push('No tags.');
+      return { errors, warnings };
+    }
+
+    function subjectOptions(selected) {
+      return '<option value="">Choose a subject</option>' + state.data.subjects.map((s) =>
+        `<option value="${esc(s.id)}"${selected === s.id ? ' selected' : ''}>${esc(s.name)}</option>`
+      ).join('');
+    }
+
+    function renderRowHtml(it, idx) {
+      if (it.status === 'error') {
+        return `<div class="bitem bitem-err glass" data-bkey="${it.key}">
+          <div class="bitem-top">
+            <span class="bitem-idx">#${idx + 1}</span>
+            <div class="bitem-file"><b>${esc(it.file.name)}</b><span class="sub bad">${esc(it.readError || 'Could not read PDF')}</span></div>
+            <button class="ib del" type="button" data-ba-row="remove" aria-label="Remove ${esc(it.file.name)}" title="Remove">${icon('trash')}</button>
+          </div>
+        </div>`;
+      }
+      const paper = isPaperType(st.type), nos = noSchemeType(st.type), cfg = examCfg();
+      const defMin = paper && X() ? 'Auto (' + X().defaultMinutes({ subject: it.subject }, cfg) + ')' : 'Auto';
+      const defMarks = paper && X() ? 'Auto (' + X().defaultTotal(it.subject, cfg) + ')' : 'Auto';
+      return `<div class="bitem glass${it.expanded ? ' open' : ''}" data-bkey="${it.key}">
+        <div class="bitem-top">
+          <span class="bitem-idx">#${idx + 1}</span>
+          <div class="bitem-file">
+            <b>${esc(it.file.name)}</b>
+            <span>${it.pdf ? `${plural(it.pdf.pages, 'page')}, ${fmtSize(it.pdf.size_kb)}` : 'Reading…'}</span>
+          </div>
+          <span class="badge bitem-st" data-bst></span>
+          <div class="bitem-row-acts">
+            <button class="ib" type="button" data-ba-row="preview" aria-label="Preview ${esc(it.file.name)}" title="Preview PDF">${icon('read')}</button>
+            <button class="btn sm" type="button" data-ba-row="toggle">${it.expanded ? 'Less' : 'More'}</button>
+            <button class="ib del" type="button" data-ba-row="remove" aria-label="Remove ${esc(it.file.name)}" title="Remove">${icon('trash')}</button>
+          </div>
+        </div>
+        <div class="bitem-grid">
+          <div class="field bitem-title"><label>Title</label><input type="text" data-bf="title" maxlength="120" value="${esc(it.title)}"></div>
+          <div class="field"><label>Subject</label><select data-bf="subject">${subjectOptions(it.subject)}</select></div>
+          <div class="field"><label>Year</label><input type="number" data-bf="year" min="1990" max="2100" inputmode="numeric" value="${esc(it.year)}"></div>
+          <div class="field"><label>Link name</label><input type="text" data-bf="id" maxlength="80" spellcheck="false" value="${esc(it.id)}"><div class="sub" data-bid-sub></div></div>
+        </div>
+        <div class="bitem-more" ${it.expanded ? '' : 'hidden'}>
+          <div class="bitem-more-grid">
+            <div class="field"><label>Description</label><textarea data-bf="description" maxlength="240" rows="2" placeholder="One line about what is inside.">${esc(it.description)}</textarea></div>
+            <div class="field"><label>Tags</label><input type="text" data-bf="tags" placeholder="board, paper, algebra" value="${esc((it.tags || []).join(', '))}"><div class="sub">Separate with commas.</div></div>
+          </div>
+          <div class="bitem-exam" data-bexam ${paper ? '' : 'hidden'}>
+            <div class="xgrid">
+              <label class="xf"><span>Writing time (min)</span><input type="number" data-bf="xmin" min="20" max="300" inputmode="numeric" placeholder="${esc(defMin)}" value="${esc(it.xmin)}"></label>
+              <label class="xf"><span>Total marks</span><input type="number" data-bf="xmarks" min="10" max="200" inputmode="numeric" placeholder="${esc(defMarks)}" value="${esc(it.xmarks)}"></label>
+              <label class="xf"><span>Marking scheme</span><select data-bf="xms" ${nos ? 'disabled' : ''}>
+                <option value="auto"${it.xms === 'auto' ? ' selected' : ''}>Auto, the site finds it</option>
+                <option value="page"${it.xms === 'page' ? ' selected' : ''}>Starts on page</option>
+                <option value="none"${it.xms === 'none' ? ' selected' : ''}>This paper has none</option>
+              </select></label>
+              <label class="xf" data-bxpg ${nos || it.xms !== 'page' ? 'hidden' : ''}><span>Scheme starts on page</span><input type="number" data-bf="xpage" min="2" inputmode="numeric" placeholder="e.g. 13" value="${esc(it.xpage)}"></label>
+            </div>
+            ${nos ? `<div class="sub">${esc(st.type)} have no marking scheme, so nothing is hidden during the exam.</div>` : ''}
+          </div>
+        </div>
+        <div class="bitem-issues" data-bissues></div>
+      </div>`;
+    }
+
+    function refreshValidation() {
+      let readyCount = 0, errRows = 0, readErrCount = 0, totalKb = 0;
+      const readyItems = st.items.filter((it) => it.status === 'ready');
+      st.items.forEach((it) => {
+        if (it.pdf) totalKb += it.pdf.size_kb;
+        if (it.status === 'error') { readErrCount++; return; }
+        const row = host.querySelector(`[data-bkey="${it.key}"]`);
+        if (!row) return;
+        const { errors, warnings } = checkItem(it, true);
+        const stEl = row.querySelector('[data-bst]');
+        const idSub = row.querySelector('[data-bid-sub]');
+        const issEl = row.querySelector('[data-bissues]');
+        if (errors.length) {
+          errRows++;
+          if (stEl) { stEl.className = 'badge bitem-st bad'; stEl.textContent = plural(errors.length, 'issue'); }
+        } else {
+          readyCount++;
+          if (stEl) { stEl.className = 'badge bitem-st live'; stEl.textContent = warnings.length ? 'Ready (warnings)' : 'Ready'; }
+        }
+        const idv = (it.id || '').trim();
+        if (idSub) {
+          if (!idv) { idSub.className = 'sub'; idSub.textContent = ''; }
+          else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(idv)) { idSub.className = 'sub bad'; idSub.textContent = 'Lowercase, numbers & hyphens only.'; }
+          else if (idTakenElsewhere(idv, it.key)) { idSub.className = 'sub bad'; idSub.textContent = 'Already used.'; }
+          else { idSub.className = 'sub ok'; idSub.textContent = '?file=' + idv; }
+        }
+        if (issEl) {
+          issEl.innerHTML = errors.map((m) => `<span class="bi-e">${icon('alert')}${esc(m)}</span>`).join('');
+        }
+        // Highlight missing required fields
+        const sSel = row.querySelector('[data-bf="subject"]');
+        const yInp = row.querySelector('[data-bf="year"]');
+        const tInp = row.querySelector('[data-bf="title"]');
+        if (sSel) sSel.setAttribute('aria-invalid', !it.subject ? 'true' : 'false');
+        if (yInp) { const y = parseInt(it.year, 10); yInp.setAttribute('aria-invalid', isNaN(y) || y < 1990 || y > 2100 ? 'true' : 'false'); }
+        if (tInp) tInp.setAttribute('aria-invalid', !(it.title || '').trim() ? 'true' : 'false');
+      });
+
+      const hasItems = st.items.length > 0;
+      el('listHead').hidden = !hasItems;
+      el('actions').hidden = !hasItems;
+      el('removeErrs').hidden = !readErrCount;
+      const allOpen = readyItems.length > 0 && readyItems.every((it) => it.expanded);
+      el('toggleAll').textContent = allOpen ? 'Collapse all' : 'Expand all';
+      el('toggleAll').hidden = !readyItems.length;
+
+      const parts = [plural(st.items.length, 'file')];
+      if (readyCount) parts.push(`${readyCount} ready`);
+      if (errRows) parts.push(`${errRows} need attention`);
+      if (readErrCount) parts.push(`${readErrCount} failed`);
+      if (totalKb) parts.push(fmtSize(totalKb) + ' total');
+      el('summary').textContent = parts.join(' · ');
+
+      const pubBtn = host.querySelector('[data-ba="publish"]');
+      const dftBtn = host.querySelector('[data-ba="draft"]');
+      if (pubBtn) {
+        pubBtn.textContent = readyItems.length ? `Publish all (${readyItems.length})` : 'Publish all';
+        pubBtn.disabled = st.reading > 0 || !readyItems.length;
+      }
+      if (dftBtn) {
+        dftBtn.textContent = readyItems.length ? `Save all as drafts (${readyItems.length})` : 'Save all as drafts';
+        dftBtn.disabled = st.reading > 0 || !readyItems.length;
+      }
+    }
+
+    function renderList() {
+      el('list').innerHTML = st.items.map((it, idx) => renderRowHtml(it, idx)).join('');
+      refreshValidation();
+    }
+
+    function updateProgress() {
+      const p = el('prog');
+      if (st.reading <= 0) { p.hidden = true; return; }
+      p.hidden = false;
+      const pct = st.readTotal ? Math.round((st.readDone / st.readTotal) * 100) : 0;
+      el('progText').textContent = `Reading PDF ${Math.min(st.readDone + 1, st.readTotal)} of ${st.readTotal}…`;
+      el('progPct').textContent = pct + '%';
+      el('progBar').style.width = pct + '%';
+    }
+
+    async function addFiles(fileList) {
+      const files = [...fileList].filter(Boolean);
+      if (!files.length) return;
+
+      // Auto-detect batch type if none is selected yet and all guessed files agree
+      if (!st.type) {
+        const guessedTypes = [...new Set(files.map((f) => guess(f.name).type).filter(Boolean))];
+        if (guessedTypes.length === 1 && state.data.types.includes(guessedTypes[0])) {
+          st.type = guessedTypes[0];
+          renderTypePills();
+          toast('Type set to ' + st.type + ' (from file names)');
+        }
+      }
+
+      st.reading += files.length;
+      st.readTotal += files.length;
+      updateProgress();
+
+      for (const file of files) {
+        const key = nextKey++;
+        const item = {
+          key, file, url: null, status: 'reading', readError: '', pdf: null, kwResult: null,
+          title: '', subject: '', year: '', id: '', description: '', tags: [],
+          xmin: '', xmarks: '', xms: 'auto', xpage: '',
+          autoTitle: true, autoId: true, autoDesc: true, autoTags: true, autoMs: true,
+          expanded: false, fallbackTitle: ''
+        };
+        try {
+          const info = await inspectPdf(file);
+          item.url = URL.createObjectURL(file);
+          item.pdf = info;
+          item.status = 'ready';
+
+          const g = guess(file.name);
+          item.fallbackTitle = g.title;
+          item.subject = g.subject || '';
+          item.year = g.year ? String(g.year) : (st.year || '');
+          const yr = parseInt(item.year, 10);
+          item.title = patternedTitle(item.subject, st.type, isNaN(yr) ? '' : yr, g.title) || g.title;
+          item.id = uniqueBatchId(makeBaseId({ subject: item.subject, year: yr, type: st.type, title: item.title }), key);
+
+          // Analyze PDF text for tags & description
+          try {
+            const kwRes = KW.analyze(info.text, { subject: subj(item.subject) || null, type: st.type, year: isNaN(yr) ? '' : yr, title: item.title });
+            item.kwResult = kwRes;
+          } catch { item.kwResult = null; }
+
+          applyTypeToItem(item);
+        } catch (e) {
+          item.status = 'error';
+          item.readError = (e && e.message) ? e.message : String(e);
+        }
+        st.items.push(item);
+        st.reading--;
+        st.readDone++;
+        updateProgress();
+        renderList();
+      }
+      if (st.reading <= 0) { st.readTotal = 0; st.readDone = 0; updateProgress(); }
+    }
+
+    // Type pill selection
+    el('typePills').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-tp]'); if (!btn) return;
+      const nextType = btn.dataset.tp;
+      if (st.type === nextType) return;
+      st.type = nextType;
+      renderTypePills();
+      st.items.forEach((it) => applyTypeToItem(it));
+      if (st.items.length) renderList();
+    });
+
+    // Shared settings events
+    sf.year.addEventListener('input', () => { st.year = sf.year.value.trim(); });
+    sf.cls.addEventListener('input', () => { st.cls = sf.cls.value.trim() || 'X'; });
+    sf.added.addEventListener('change', () => { st.added = sf.added.value; });
+    sf.tier.addEventListener('change', () => { st.tier = sf.tier.value; });
+    el('applyYear').addEventListener('click', () => {
+      const y = parseInt(sf.year.value, 10);
+      if (isNaN(y) || y < 1990 || y > 2100) { toast('Enter a valid year between 1990 and 2100 first.'); sf.year.focus(); return; }
+      st.year = String(y);
+      if (!st.items.length) { toast('Year ' + y + ' will be used for any files without a year in their name.'); return; }
+      st.items.forEach((it) => {
+        if (it.status !== 'ready') return;
+        it.year = String(y);
+        applyTypeToItem(it);
+      });
+      renderList();
+      toast(`Set year ${y} on all ${plural(st.items.filter((i) => i.status === 'ready').length, 'paper')}`);
+    });
+
+    // Dropzone events
+    const drop = el('drop'), input = el('file');
+    drop.addEventListener('click', () => input.click());
+    drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+    ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+    drop.addEventListener('drop', (e) => { addFiles(e.dataTransfer.files); });
+    input.addEventListener('change', () => { addFiles(input.files); input.value = ''; });
+
+    // List header actions
+    el('toggleAll').addEventListener('click', () => {
+      const ready = st.items.filter((it) => it.status === 'ready');
+      const open = !ready.every((it) => it.expanded);
+      ready.forEach((it) => { it.expanded = open; });
+      renderList();
+    });
+    el('removeErrs').addEventListener('click', () => {
+      st.items = st.items.filter((it) => it.status !== 'error');
+      renderList();
+    });
+    el('clearAll').addEventListener('click', async () => {
+      if (st.items.length > 1 && !(await confirmDialog({ title: 'Clear all queued files?', body: `<p>Remove all ${st.items.length} files from this upload queue?</p>`, ok: 'Clear all', danger: true }))) return;
+      st.items.forEach((it) => { if (it.url) URL.revokeObjectURL(it.url); });
+      st.items = [];
+      renderList();
+    });
+
+    // Per-row input & click handlers (no full re-render on typing to preserve focus)
+    function onRowChange(e) {
+      const row = e.target.closest('[data-bkey]'); if (!row) return;
+      const it = st.items.find((x) => x.key === Number(row.dataset.bkey)); if (!it) return;
+      const field = e.target.dataset.bf; if (!field) return;
+      const val = e.target.value;
+
+      if (field === 'title') {
+        it.title = val;
+        it.autoTitle = false;
+        if (it.autoId) {
+          it.id = uniqueBatchId(makeBaseId({ subject: it.subject, year: parseInt(it.year, 10), type: st.type, title: it.title }), it.key);
+          const idInp = row.querySelector('[data-bf="id"]'); if (idInp) idInp.value = it.id;
+        }
+      } else if (field === 'subject') {
+        it.subject = val;
+        applyTypeToItem(it);
+        const tInp = row.querySelector('[data-bf="title"]'); if (tInp && it.autoTitle) tInp.value = it.title;
+        const idInp = row.querySelector('[data-bf="id"]'); if (idInp && it.autoId) idInp.value = it.id;
+        const dInp = row.querySelector('[data-bf="description"]'); if (dInp && it.autoDesc) dInp.value = it.description;
+      } else if (field === 'year') {
+        it.year = val;
+        applyTypeToItem(it);
+        const tInp = row.querySelector('[data-bf="title"]'); if (tInp && it.autoTitle) tInp.value = it.title;
+        const idInp = row.querySelector('[data-bf="id"]'); if (idInp && it.autoId) idInp.value = it.id;
+        const dInp = row.querySelector('[data-bf="description"]'); if (dInp && it.autoDesc) dInp.value = it.description;
+      } else if (field === 'id') {
+        it.id = val.trim();
+        it.autoId = false;
+      } else if (field === 'description') {
+        it.description = val;
+        it.autoDesc = false;
+      } else if (field === 'tags') {
+        it.tags = val.split(',').map((s) => s.trim()).filter(Boolean);
+        it.autoTags = false;
+      } else if (field === 'xmin') {
+        it.xmin = val;
+      } else if (field === 'xmarks') {
+        it.xmarks = val;
+      } else if (field === 'xms') {
+        it.xms = val;
+        it.autoMs = false;
+        const xpg = row.querySelector('[data-bxpg]');
+        if (xpg) xpg.hidden = noSchemeType(st.type) || val !== 'page';
+      } else if (field === 'xpage') {
+        it.xpage = val;
+        it.autoMs = false;
+      }
+      refreshValidation();
+    }
+    el('list').addEventListener('input', onRowChange);
+    el('list').addEventListener('change', onRowChange);
+
+    el('list').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-ba-row]'); if (!btn) return;
+      const row = btn.closest('[data-bkey]'); if (!row) return;
+      const idx = st.items.findIndex((x) => x.key === Number(row.dataset.bkey)); if (idx < 0) return;
+      const it = st.items[idx];
+      const act = btn.dataset.baRow;
+      if (act === 'remove') {
+        if (it.url) URL.revokeObjectURL(it.url);
+        st.items.splice(idx, 1);
+        renderList();
+      } else if (act === 'toggle') {
+        it.expanded = !it.expanded;
+        renderList();
+      } else if (act === 'preview') {
+        if (it.url) {
+          Viewer.open({ id: '__preview__', title: it.title || it.file.name, subject_name: (subj(it.subject) || {}).name, type: st.type, year: parseInt(it.year, 10) || '', file: it.url });
+        }
+      }
+    });
+
+    // Publish / Save all as drafts
+    el('actions').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-ba]'); if (!btn) return;
+      const asDraft = btn.dataset.ba === 'draft';
+      if (st.reading > 0) { toast('Wait for all PDFs to finish reading.'); return; }
+      if (!st.type) {
+        toast('Pick a paper type at the top first (e.g. Previous Year Papers or Specimen Papers).');
+        el('typePills').scrollIntoView({ block: 'center', behavior: 'smooth' });
+        return;
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(st.added)) { toast('Pick a valid "Added on" date.'); sf.added.focus(); return; }
+      const errFiles = st.items.filter((it) => it.status === 'error');
+      if (errFiles.length) {
+        toast(`Remove the ${plural(errFiles.length, 'failed file')} first (click "Remove failed").`);
+        return;
+      }
+      const ready = st.items.filter((it) => it.status === 'ready');
+      if (!ready.length) { toast('Add at least one PDF first.'); return; }
+
+      let firstBadKey = null;
+      const allWarnings = [];
+      for (const it of ready) {
+        const { errors, warnings } = checkItem(it, !asDraft);
+        if (errors.length && !firstBadKey) firstBadKey = it.key;
+        warnings.forEach((w) => allWarnings.push(`${it.title || it.file.name}: ${w}`));
+      }
+      refreshValidation();
+      if (firstBadKey) {
+        const badRow = host.querySelector(`[data-bkey="${firstBadKey}"]`);
+        if (badRow) badRow.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        toast('Fix the highlighted issues before continuing.');
+        return;
+      }
+      if (!asDraft && allWarnings.length) {
+        const sample = allWarnings.slice(0, 6).map((w) => `<li>${esc(w)}</li>`).join('') + (allWarnings.length > 6 ? `<li>…and ${allWarnings.length - 6} more</li>` : '');
+        const ok = await confirmDialog({
+          title: `Publish ${plural(ready.length, 'paper')} with warnings?`,
+          body: '<ul style="margin:10px 0 0;padding-left:18px;color:var(--muted)">' + sample + '</ul>',
+          ok: 'Publish anyway'
+        });
+        if (!ok) return;
+      }
+
+      const newResources = ready.map((it) => {
+        const yr = parseInt(it.year, 10);
+        return tidy(Object.assign({
+          id: it.id.trim(),
+          title: it.title.trim(),
+          subject: it.subject,
+          class: st.cls || 'X',
+          type: st.type,
+          year: isNaN(yr) ? '' : yr,
+          file: `/${AC.pdfDir}/${it.id.trim()}.pdf`,
+          pages: it.pdf.pages,
+          size_kb: it.pdf.size_kb,
+          added: st.added,
+          updated: today(),
+          downloads: 0,
+          tier: st.tier || undefined,
+          draft: asDraft,
+          description: (it.description || '').trim(),
+          tags: it.tags || []
+        }, itemExamFields(it)));
+      });
+      const upserts = ready.map((it, i) => ({ path: filePath(newResources[i]), file: it.file }));
+      const label = `${ready.length} ${st.type}`;
+      try {
+        const c = await withBusy(asDraft ? `Saving ${plural(ready.length, 'draft')}` : `Publishing ${plural(ready.length, 'paper')}`, (step) =>
+          commitMutation(`Bulk add: ${label}${asDraft ? ' (draft)' : ''}`, (data) => {
+            const existing = new Set(data.resources.map((x) => x.id));
+            const clash = newResources.find((r) => existing.has(r.id));
+            if (clash) throw new Error(`The link name “${clash.id}” was just taken by another change. Edit it and try again.`);
+            newResources.forEach((r) => data.resources.push(r));
+            return data;
+          }, { upserts }, step)
+        );
+        doneDialog({
+          title: asDraft ? `Saved ${plural(ready.length, 'draft')}` : `Published ${plural(ready.length, 'paper')}`,
+          body: `${esc(label)} ${ready.length === 1 ? 'is' : 'are'} saved to GitHub in one commit. ${asDraft ? 'They stay hidden from the site until you publish them.' : 'They appear on the site after Cloudflare Pages redeploys, usually in 1 to 2 minutes.'}`,
+          url: c.url,
+          again: 'Upload another batch'
+        });
+        onSaved && onSaved('bulk');
+      } catch (e) { showError(e); }
+    });
+
+    renderTypePills();
+    if (initialFiles && initialFiles.length) addFiles(initialFiles);
+
+    return {
+      destroy() {
+        st.items.forEach((it) => { if (it.url) URL.revokeObjectURL(it.url); });
+        st.items = [];
+        host.innerHTML = '';
+      },
+      isDirty: () => st.items.length > 0 || st.reading > 0
+    };
+  }
+
+  function mountUpload(mode = state.uploadMode, initialFiles = null) {
     if (state.editor) state.editor.destroy();
+    state.uploadMode = mode === 'bulk' ? 'bulk' : 'single';
     uid++;
-    state.editor = createEditor($('#uploadHost'), { mode: 'new', onSaved: () => { mountUpload(); } });
+    const host = $('#uploadHost');
+    host.innerHTML = `
+      <div class="up-mode" role="tablist" aria-label="Upload mode">
+        <button type="button" role="tab" data-upmode="single" aria-selected="${state.uploadMode === 'single'}">Single PDF</button>
+        <button type="button" role="tab" data-upmode="bulk" aria-selected="${state.uploadMode === 'bulk'}">Bulk upload (same type)</button>
+      </div>
+      <div data-upbody></div>`;
+    const body = host.querySelector('[data-upbody]');
+    let inner = null;
+    if (state.uploadMode === 'bulk') {
+      inner = createBulkUploader(body, { initialFiles, onSaved: () => mountUpload('bulk') });
+    } else {
+      inner = createEditor(body, {
+        mode: 'new',
+        onSaved: () => mountUpload('single'),
+        onSwitchBulk: (files) => mountUpload('bulk', files)
+      });
+    }
+    const bar = host.querySelector('.up-mode');
+    bar.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-upmode]');
+      if (!b || b.dataset.upmode === state.uploadMode) return;
+      if (inner && inner.isDirty()) {
+        const ok = await confirmDialog({
+          title: 'Switch upload mode?',
+          body: '<p>Switching will clear your current unsaved upload form.</p>',
+          ok: 'Switch', danger: true, cancel: 'Stay here'
+        });
+        if (!ok) return;
+      }
+      mountUpload(b.dataset.upmode);
+    });
+    state.editor = {
+      destroy() { if (inner) inner.destroy(); host.innerHTML = ''; },
+      isDirty: () => !!(inner && inner.isDirty())
+    };
   }
 
   /* ---------- library ---------- */
@@ -1206,6 +1881,7 @@
     state.tab = tab;
     $$('[data-tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === tab));
     $$('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== tab; });
+    if (tab === 'upload' && (!state.editor || !state.editor.isDirty())) mountUpload(state.uploadMode);
     if (tab === 'library') { renderFilters(); renderLibrary(); }
     if (tab === 'taxonomy' && (!state.tax || !state.tax.dirty)) resetTax();
     if (tab === 'taxonomy' && (!state.tiers || !state.tiers.dirty)) resetTiers();
