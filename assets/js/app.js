@@ -588,6 +588,7 @@
         setTimeout(() => loadWatching(true), 1500);
       }
     }
+    if (r) nudgeOnOpen();
   });
   addEventListener('viewer:close', () => {
     const C = window.ICSE_COUNTER;
@@ -602,6 +603,7 @@
   // Every click on a Download button counts: the number on screen goes up at once, and the saved copy of the counts follows.
   function download(r) {
     toast('Download started');
+    nudgeOnDownload();
     const c = CFG.counter;
     if (c && c.enabled && window.ICSE_COUNTER && window.ICSE_COUNTER.ready()) {
       window.ICSE_COUNTER.hit(r.id);
@@ -899,7 +901,7 @@
 
   // Keyboard shortcuts (the reader handles its own keys while open)
   document.addEventListener('keydown', (e) => {
-    if (Viewer.isOpen() || !el.dlg.hidden) return;
+    if (Viewer.isOpen() || !el.dlg.hidden || reqDlgOpen()) return;
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); focusSearch(); }
     else if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey) { e.preventDefault(); focusSearch(); }
@@ -957,7 +959,274 @@
         if (r) openReader(r);
       }
     });
-    addEventListener('exam:history', renderHistory);
+    addEventListener('exam:history', () => { renderHistory(); nudgeOnExamHistory(); });
+  }
+
+  /* ---------- milestone nudges + missing paper request dialog ---------- */
+  const NUDGE = {
+    share: 'icse:nudge:share',
+    req: 'icse:nudge:req',
+    ads: 'icse:nudge:ads',
+    sess: 'icse:nudge:shown',
+    visited: 'icse:visited',
+    visits: 'icse:visits',
+    dls: 'icse:dls'
+  };
+  let visits = Number(store.get(NUDGE.visits, 0)) || 0;
+  if (!session.get(NUDGE.visited)) {
+    visits++;
+    store.set(NUDGE.visits, visits);
+    session.set(NUDGE.visited, '1');
+  }
+  let lastExamCount = (window.Exam && Exam.history) ? Exam.history().length : 0;
+  let nudgeTimer = 0;
+
+  const nudgeDone = (k) => !!store.get(k, '');
+  const markNudge = (k, v = '1') => { store.set(k, v); session.set(NUDGE.sess, '1'); };
+  const canNudge = () => !session.get(NUDGE.sess) && !document.querySelector('#toasts .toast.ask');
+
+  function showAskToast(msg, buttons) {
+    if (!canNudge()) return false;
+    session.set(NUDGE.sess, '1');
+    const host = window.Viewer ? Viewer.fullscreenHost() : document.body;
+    if (el.toasts.parentNode !== host) host.appendChild(el.toasts);
+    const t = document.createElement('div');
+    t.className = 'toast ask';
+    t.setAttribute('role', 'dialog');
+    t.setAttribute('aria-label', msg);
+    const m = document.createElement('span');
+    m.className = 't-msg';
+    m.textContent = msg;
+    const acts = document.createElement('div');
+    acts.className = 't-acts';
+    const close = () => {
+      if (t.dataset.closing) return;
+      t.dataset.closing = '1';
+      t.classList.add('out');
+      setTimeout(() => t.remove(), 260);
+    };
+    buttons.forEach((b) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn' + (b.primary ? ' btn-primary' : '');
+      btn.textContent = b.label;
+      btn.addEventListener('click', () => { close(); b.onClick && b.onClick(); });
+      acts.appendChild(btn);
+    });
+    t.append(m, acts);
+    el.toasts.appendChild(t);
+    return true;
+  }
+
+  function scheduleNudge(fn) {
+    if (!canNudge()) return;
+    clearTimeout(nudgeTimer);
+    nudgeTimer = setTimeout(() => { if (canNudge()) fn(); }, 900);
+  }
+
+  function triggerShareNudge() {
+    if (nudgeDone(NUDGE.share)) return false;
+    scheduleNudge(() => {
+      showAskToast('Finding this helpful? Share it with your ICSE classmates.', [
+        {
+          label: 'Not now',
+          onClick: () => markNudge(NUDGE.share, 'dismissed')
+        },
+        {
+          label: 'Share',
+          primary: true,
+          onClick: async () => {
+            markNudge(NUDGE.share, 'shared');
+            const url = location.origin + CFG.basePath;
+            const text = 'Free ICSE Class 10 past papers, specimen papers, notes and solutions:';
+            if (navigator.share) {
+              navigator.share({ title: document.title, text, url }).catch(() => {});
+              return;
+            }
+            try {
+              await navigator.clipboard.writeText(url);
+              toast('Site link copied — ready to share!');
+            } catch {
+              window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank', 'noopener');
+            }
+          }
+        }
+      ]);
+    });
+    return true;
+  }
+
+  function triggerReqNudge() {
+    if (!nudgeDone(NUDGE.share) || nudgeDone(NUDGE.req)) return false;
+    scheduleNudge(() => {
+      showAskToast('Missing a paper or note? Tell me what to upload next.', [
+        {
+          label: 'Dismiss',
+          onClick: () => markNudge(NUDGE.req, 'dismissed')
+        },
+        {
+          label: 'Request',
+          primary: true,
+          onClick: () => {
+            markNudge(NUDGE.req, 'opened');
+            openRequestDialog();
+          }
+        }
+      ]);
+    });
+    return true;
+  }
+
+  function triggerAdsNudge() {
+    if (visits < 2 || !nudgeDone(NUDGE.share) || nudgeDone(NUDGE.ads)) return false;
+    scheduleNudge(() => {
+      const vote = (choice) => {
+        markNudge(NUDGE.ads, choice);
+        if (window.ICSE_COUNTER && window.ICSE_COUNTER.votePoll) window.ICSE_COUNTER.votePoll(choice);
+        if (window.icseTrack && window.icseTrack.event) window.icseTrack.event('ads_poll', { choice });
+        toast('Thanks for your feedback!');
+      };
+      showAskToast('Quick question: would you mind light, non-intrusive ads to help support this site?', [
+        { label: 'Dismiss', onClick: () => markNudge(NUDGE.ads, 'dismissed') },
+        { label: 'Keep it ad-free', onClick: () => vote('no') },
+        { label: 'Fine with me', primary: true, onClick: () => vote('yes') }
+      ]);
+    });
+    return true;
+  }
+
+  function nudgeOnDownload() {
+    const dls = (Number(store.get(NUDGE.dls, 0)) || 0) + 1;
+    store.set(NUDGE.dls, dls);
+    if (!canNudge()) return;
+    if (dls >= 2 && triggerShareNudge()) return;
+    if (dls >= 4 && triggerReqNudge()) return;
+    triggerAdsNudge();
+  }
+
+  function nudgeOnOpen() {
+    if (!canNudge()) return;
+    if (visits >= 2 && triggerReqNudge()) return;
+    triggerAdsNudge();
+  }
+
+  function nudgeOnExamHistory() {
+    const cur = (window.Exam && Exam.history) ? Exam.history().length : 0;
+    const added = cur > lastExamCount;
+    lastExamCount = cur;
+    if (added && canNudge()) triggerShareNudge();
+  }
+
+  // In-page Missing Paper Request dialog
+  let reqDlgEl = null, reqReturn = null;
+  function reqDlgOpen() { return !!(reqDlgEl && !reqDlgEl.hidden); }
+
+  function closeRequestDialog() {
+    if (!reqDlgEl) return;
+    reqDlgEl.hidden = true;
+    if (reqReturn && reqReturn.focus && document.contains(reqReturn)) reqReturn.focus({ preventScroll: true });
+  }
+
+  function ensureRequestDialog() {
+    if (reqDlgEl) return reqDlgEl;
+    const d = document.createElement('div');
+    d.className = 'dlg req-dlg';
+    d.id = 'reqDlg';
+    d.hidden = true;
+    d.setAttribute('role', 'dialog');
+    d.setAttribute('aria-modal', 'true');
+    d.setAttribute('aria-labelledby', 'reqTitle');
+    d.innerHTML = `
+      <div class="dlg-card glass">
+        <button class="ib dlg-x" type="button" data-req-close aria-label="Close dialog">${icon('close')}</button>
+        <h3 id="reqTitle">Request a paper or note</h3>
+        <p class="nm">Tell me what you need and I\u2019ll try to upload it next.</p>
+        <form class="req-form" data-req-form novalidate>
+          <div class="req-row">
+            <label class="req-f"><span>Subject (optional)</span><select data-req-subj></select></label>
+            <label class="req-f"><span>Year (optional)</span><input type="text" data-req-year maxlength="20" placeholder="e.g. 2024"></label>
+          </div>
+          <label class="req-f"><span>What are you looking for?</span><textarea data-req-text minlength="3" maxlength="300" rows="3" placeholder="e.g. 2023 Physics PYQ or Organic Chemistry revision notes" required></textarea><small class="req-cnt" data-req-cnt>0 / 300</small></label>
+          <p class="req-err" data-req-err role="alert" hidden></p>
+          <div class="dlg-acts">
+            <button class="btn" type="button" data-req-close>Cancel</button>
+            <button class="btn btn-primary" type="submit" data-req-submit>Send request</button>
+          </div>
+        </form>
+      </div>`;
+    document.body.appendChild(d);
+
+    const form = d.querySelector('[data-req-form]');
+    const subjSel = d.querySelector('[data-req-subj]');
+    const yearIn = d.querySelector('[data-req-year]');
+    const textIn = d.querySelector('[data-req-text]');
+    const cntEl = d.querySelector('[data-req-cnt]');
+    const errEl = d.querySelector('[data-req-err]');
+    const subBtn = d.querySelector('[data-req-submit]');
+
+    textIn.addEventListener('input', () => {
+      cntEl.textContent = textIn.value.length + ' / 300';
+      errEl.hidden = true;
+    });
+    d.addEventListener('click', (e) => {
+      if (e.target === d || e.target.closest('[data-req-close]')) closeRequestDialog();
+    });
+    d.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeRequestDialog(); }
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = textIn.value.trim();
+      const subject = subjSel.value.trim();
+      const year = yearIn.value.trim();
+      if (text.length < 3) {
+        errEl.textContent = 'Please write at least 3 characters describing what you need.';
+        errEl.hidden = false;
+        textIn.focus();
+        return;
+      }
+      if (text.length > 300) {
+        errEl.textContent = 'Keep the description within 300 characters.';
+        errEl.hidden = false;
+        textIn.focus();
+        return;
+      }
+      subBtn.disabled = true;
+      subBtn.textContent = 'Sending…';
+      errEl.hidden = true;
+      try {
+        if (!window.ICSE_COUNTER || !window.ICSE_COUNTER.submitRequest) throw new Error('Requests are unavailable right now.');
+        await window.ICSE_COUNTER.submitRequest({ text, subject, year });
+        form.reset();
+        cntEl.textContent = '0 / 300';
+        closeRequestDialog();
+        toast('Request sent! Thanks for letting me know.');
+      } catch (err) {
+        errEl.textContent = (err && err.message) ? err.message : 'Could not send request. Please try again.';
+        errEl.hidden = false;
+      } finally {
+        subBtn.disabled = false;
+        subBtn.textContent = 'Send request';
+      }
+    });
+
+    reqDlgEl = d;
+    return d;
+  }
+
+  function openRequestDialog() {
+    const d = ensureRequestDialog();
+    const subjSel = d.querySelector('[data-req-subj]');
+    const cur = subjSel.value;
+    subjSel.innerHTML = '<option value="">Any / Not listed</option>' + [...state.subjects.values()].map((sj) =>
+      `<option value="${esc(sj.name)}">${esc(sj.name)}</option>`
+    ).join('');
+    if (cur) subjSel.value = cur;
+    const host = window.Viewer ? Viewer.fullscreenHost() : document.body;
+    if (d.parentNode !== host) host.appendChild(d);
+    reqReturn = document.activeElement;
+    d.hidden = false;
+    d.querySelector('[data-req-text]').focus();
   }
 
   // Public hooks used by viewer.js
@@ -966,7 +1235,7 @@
     applySaved, applyPrefs,
     byId: (id) => state.byId.get(id),
     all: () => state.res,   // full resource list, for compare.js's search picker
-    shareOpen: () => !el.dlg.hidden || !!(window.Exam && Exam.dialogOpen())
+    shareOpen: () => !el.dlg.hidden || reqDlgOpen() || !!(window.Exam && Exam.dialogOpen())
   };
 
   /* ---------- exam countdown (edit data/exams.json) ----------

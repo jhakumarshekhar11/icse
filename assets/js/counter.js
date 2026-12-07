@@ -157,6 +157,114 @@
       send();
     },
 
+    /* ---------- ads poll (stats/poll) ---------- */
+    votePoll: function (choice) {
+      var s = setup();
+      var field = choice === 'yes' ? 'ads-yes' : choice === 'no' ? 'ads-no' : '';
+      if (!s || !field) return Promise.resolve(false);
+      var body = buildIncrementBody(s.path + '/stats/poll', field);
+      return new Promise(function (resolve) {
+        var tries = 0;
+        (function send() {
+          tries++;
+          var retry = function () {
+            if (tries < 4) setTimeout(send, 600 * Math.pow(2, tries - 1) + Math.random() * 400);
+            else resolve(false);
+          };
+          try {
+            fetch(s.base + ':commit?key=' + s.key, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, keepalive: tries === 1 })
+              .then(function (res) {
+                if (res.ok) return resolve(true);
+                res.text().then(function (t) { console.warn('Ads poll: Firestore answered ' + res.status, t.slice(0, 300)); }).catch(function () {});
+                if (res.status === 409 || res.status === 429 || res.status >= 500) retry();
+                else resolve(false);
+              })
+              .catch(retry);
+          } catch (e) { resolve(false); }
+        })();
+      });
+    },
+
+    fetchPoll: function () {
+      var s = setup(); if (!s) return Promise.resolve(null);
+      return fetch(s.base + '/stats/poll?key=' + s.key, { cache: 'no-store' }).then(function (res) {
+        if (res.status === 404) return { yes: 0, no: 0 };
+        if (!res.ok) {
+          res.text().then(function (t) { console.warn('Ads poll: reading failed, Firestore answered ' + res.status, t.slice(0, 300)); }).catch(function () {});
+          return null;
+        }
+        return res.json().then(function (j) {
+          var f = j.fields || {};
+          var num = function (k) { var v = f[k] || {}; return Number(v.integerValue !== undefined ? v.integerValue : v.doubleValue) || 0; };
+          return { yes: num('ads-yes'), no: num('ads-no') };
+        });
+      }).catch(function () { return null; });
+    },
+
+    /* ---------- missing paper requests (requests collection) ---------- */
+    submitRequest: function (req) {
+      var s = setup();
+      if (!s) return Promise.reject(new Error('Firebase is not configured on this site.'));
+      var text = String((req && req.text) || '').trim();
+      var subject = String((req && req.subject) || '').trim().slice(0, 60);
+      var year = String((req && req.year) || '').trim().slice(0, 20);
+      if (text.length < 3 || text.length > 300) return Promise.reject(new Error('Please describe what you need in 3 to 300 characters.'));
+      var body = JSON.stringify({
+        fields: {
+          text: { stringValue: text },
+          subject: { stringValue: subject },
+          year: { stringValue: year },
+          at: { integerValue: String(Math.floor(Date.now())) }
+        }
+      });
+      return fetch(s.base + '/requests?key=' + s.key, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: body
+      }).then(function (res) {
+        if (res.ok) return true;
+        return res.text().then(function (t) {
+          console.warn('Paper request: Firestore answered ' + res.status, t.slice(0, 300));
+          throw new Error('Could not send request right now. Please try again.');
+        });
+      });
+    },
+
+    fetchRequests: function () {
+      var s = setup(); if (!s) return Promise.resolve(null);
+      var body = JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'requests' }],
+          orderBy: [{ field: { fieldPath: 'at' }, direction: 'DESCENDING' }],
+          limit: 100
+        }
+      });
+      return fetch(s.base + ':runQuery?key=' + s.key, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: body,
+        cache: 'no-store'
+      }).then(function (res) {
+        if (!res.ok) {
+          res.text().then(function (t) { console.warn('Paper requests: reading failed, Firestore answered ' + res.status, t.slice(0, 300)); }).catch(function () {});
+          return null;
+        }
+        return res.json().then(function (rows) {
+          if (!Array.isArray(rows)) return [];
+          var out = [];
+          rows.forEach(function (row) {
+            if (!row || !row.document || !row.document.fields) return;
+            var f = row.document.fields;
+            var str = function (k) { return (f[k] && f[k].stringValue) || ''; };
+            var at = Number((f.at && (f.at.integerValue !== undefined ? f.at.integerValue : f.at.doubleValue)) || 0);
+            var text = str('text');
+            if (text) out.push({ text: text, subject: str('subject'), year: str('year'), at: at });
+          });
+          return out;
+        });
+      }).catch(function () { return null; });
+    },
+
     /* ---------- active viewers (live presence) ---------- */
     watch: function (id) {
       var s = setup();

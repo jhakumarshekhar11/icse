@@ -1872,7 +1872,56 @@
   });
 
   /* ---------- activity ---------- */
+  async function renderPoll() {
+    const box = $('#pollBox'); if (!box) return;
+    const C = window.ICSE_COUNTER;
+    if (!C || !C.ready() || !C.fetchPoll) { box.innerHTML = '<p class="hint">Firebase is not configured.</p>'; return; }
+    box.innerHTML = '<p class="hint">Loading poll…</p>';
+    const res = await C.fetchPoll();
+    if (!res) { box.innerHTML = '<p class="err">Could not load poll results from Firestore. Check your Firestore rules for stats/poll.</p>'; return; }
+    const yes = res.yes || 0, no = res.no || 0, tot = yes + no;
+    const yp = tot ? Math.round((yes / tot) * 100) : 0;
+    const np = tot ? (100 - yp) : 0;
+    box.innerHTML = `
+      <div class="poll-stats">
+        <div class="poll-stat p-yes"><span class="lb">Fine with ads</span><b>${yes.toLocaleString('en-IN')}</b><small>${yp}%</small></div>
+        <div class="poll-stat p-no"><span class="lb">Keep it ad-free</span><b>${no.toLocaleString('en-IN')}</b><small>${np}%</small></div>
+        <div class="poll-stat p-tot"><span class="lb">Total votes</span><b>${tot.toLocaleString('en-IN')}</b><small>${tot ? '100%' : '0%'}</small></div>
+      </div>
+      <div class="poll-bar" role="img" aria-label="${yp}% fine with ads, ${np}% keep it ad-free">
+        <i class="p-yes" style="width:${tot ? yp : 0}%"></i>
+        <i class="p-no" style="width:${tot ? np : 0}%"></i>
+      </div>
+      ${tot ? '' : '<p class="hint" style="margin-top:10px">No votes yet.</p>'}`;
+  }
+
+  async function renderRequests() {
+    const box = $('#reqList'), cnt = $('#reqCount'); if (!box) return;
+    const C = window.ICSE_COUNTER;
+    if (!C || !C.ready() || !C.fetchRequests) { box.innerHTML = '<p class="hint">Firebase is not configured.</p>'; return; }
+    box.innerHTML = '<p class="hint">Loading requests…</p>';
+    const list = await C.fetchRequests();
+    if (!list) { box.innerHTML = '<p class="err">Could not load requests from Firestore. Check your Firestore rules for requests.</p>'; return; }
+    if (cnt) cnt.textContent = list.length;
+    box.innerHTML = list.length ? list.map((r) => `
+      <div class="act req-item">
+        <div class="tx">
+          <div class="req-meta">
+            ${r.subject ? `<span class="badge req-b">${esc(r.subject)}</span>` : ''}
+            ${r.year ? `<span class="badge req-b">${esc(r.year)}</span>` : ''}
+            <span class="req-at">${r.at ? esc(ago(new Date(r.at).toISOString())) : ''}</span>
+          </div>
+          <p class="req-txt">${esc(r.text)}</p>
+        </div>
+      </div>`).join('') : '<p class="hint">No missing paper requests yet.</p>';
+  }
+
+  if ($('#refreshPollBtn')) $('#refreshPollBtn').addEventListener('click', () => renderPoll());
+  if ($('#refreshReqBtn')) $('#refreshReqBtn').addEventListener('click', () => renderRequests());
+
   async function renderActivity() {
+    renderPoll();
+    renderRequests();
     const recent = [...state.data.resources].sort((a, b) => String(b.updated || b.added).localeCompare(String(a.updated || a.added))).slice(0, 8);
     $('#recentList').innerHTML = recent.map((r) => {
       const s = subj(r.subject);

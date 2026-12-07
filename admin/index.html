@@ -180,6 +180,16 @@
       </section>
 
       <section id="tab-activity" data-panel="activity" hidden>
+        <div class="act-grid act-fb-grid">
+          <div class="glass tax-card">
+            <div class="tax-head"><h2>Ads poll</h2><button class="btn sm" id="refreshPollBtn" type="button">Refresh</button></div>
+            <div id="pollBox"><p class="hint">Loading poll…</p></div>
+          </div>
+          <div class="glass tax-card">
+            <div class="tax-head"><h2>Missing paper requests <span class="n" id="reqCount">0</span></h2><button class="btn sm" id="refreshReqBtn" type="button">Refresh</button></div>
+            <div id="reqList" class="act-list"><p class="hint">Loading requests…</p></div>
+          </div>
+        </div>
         <div class="act-grid">
           <div class="glass tax-card"><h2>Recent uploads</h2><div id="recentList" class="act-list"></div></div>
           <div class="glass tax-card"><h2>Change history</h2><div id="histList" class="act-list"></div></div>
