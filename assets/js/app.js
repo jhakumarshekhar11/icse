@@ -679,9 +679,13 @@
         setTimeout(() => loadWatching(true), 1500);
       }
     }
-    if (r) nudgeOnOpen();
+    if (r) {
+      nudgeOnOpen();
+      startExamPromptTimer(r);
+    }
   });
   addEventListener('viewer:close', () => {
+    stopExamPromptTimer();
     const C = window.ICSE_COUNTER;
     if (state.activePaper) {
       const prev = state.activePaper;
@@ -819,7 +823,7 @@
     }
   }
   addEventListener('popstate', () => syncFromUrl(false));
-  addEventListener('exam:change', () => { if (state.byId.size) { renderGrid(); renderStrip(); } });
+  addEventListener('exam:change', () => { if (window.Exam && Exam.active && Exam.active()) stopExamPromptTimer(); if (state.byId.size) { renderGrid(); renderStrip(); } });
 
   /* ---------- search + filters ---------- */
   // Keeps the address bar honest about what's actually on screen. Without this, changing
@@ -1328,6 +1332,84 @@
     reqReturn = document.activeElement;
     d.hidden = false;
     d.querySelector('[data-req-text]').focus();
+  }
+
+  /* ---------- 4-minute timed exam prompt ---------- */
+  const EXAM_NUDGE_MS = 4 * 60 * 1000;
+  let examPromptIv = 0, examPromptPaperId = null, examPromptElapsed = 0, examPromptLast = 0;
+
+  function stopExamPromptTimer() {
+    if (examPromptIv) { clearInterval(examPromptIv); examPromptIv = 0; }
+    examPromptPaperId = null;
+    examPromptElapsed = 0;
+    examPromptLast = 0;
+  }
+
+  function showExamPrompt(r) {
+    if (isAdminUser() || !r || !examOk(r)) return;
+    if (window.Exam && Exam.active && Exam.active()) return;
+    if (window.Exam && Exam.dialogOpen && Exam.dialogOpen()) return;
+    if (document.querySelector('#toasts .toast.ask')) return;
+
+    session.set('icse:nudge:exam', '1');
+    const host = window.Viewer ? Viewer.fullscreenHost() : document.body;
+    if (el.toasts.parentNode !== host) host.appendChild(el.toasts);
+
+    const t = document.createElement('div');
+    t.className = 'toast ask toast-exam';
+    t.setAttribute('role', 'dialog');
+    t.setAttribute('aria-label', 'Try Timed Exam mode');
+    t.innerHTML = `
+      <div class="t-msg">
+        <strong>Try Timed Exam on this paper?</strong>
+        <ul class="t-pros">
+          <li>Real ICSE reading &amp; writing timer with alerts</li>
+          <li>Keeps marking schemes hidden until you finish</li>
+          <li>Saves your time &amp; scores in Exam History</li>
+        </ul>
+      </div>
+      <div class="t-acts">
+        <button type="button" class="btn" data-ep="no">Not now</button>
+        <button type="button" class="btn btn-primary" data-ep="yes">Start timed exam</button>
+      </div>`;
+
+    const close = () => {
+      if (t.dataset.closing) return;
+      t.dataset.closing = '1';
+      t.classList.add('out');
+      setTimeout(() => t.remove(), 260);
+    };
+    t.querySelector('[data-ep="no"]').addEventListener('click', () => {
+      store.set('icse:nudge:exam:off', '1');
+      close();
+    });
+    t.querySelector('[data-ep="yes"]').addEventListener('click', () => {
+      close();
+      if (window.Exam && Exam.prompt) Exam.prompt(r);
+    });
+    el.toasts.appendChild(t);
+  }
+
+  function startExamPromptTimer(r) {
+    stopExamPromptTimer();
+    if (!r || !examOk(r) || isAdminUser()) return;
+    if (store.get('icse:nudge:exam:off', '') || session.get('icse:nudge:exam')) return;
+    if (window.Exam && Exam.active && Exam.active()) return;
+
+    examPromptPaperId = r.id;
+    examPromptElapsed = 0;
+    examPromptLast = Date.now();
+    examPromptIv = setInterval(() => {
+      if (!Viewer.isOpen() || examPromptPaperId !== r.id) { stopExamPromptTimer(); return; }
+      if (window.Exam && Exam.active && Exam.active()) { stopExamPromptTimer(); return; }
+      const now = Date.now();
+      if (!document.hidden) examPromptElapsed += Math.min(now - examPromptLast, 15000);
+      examPromptLast = now;
+      if (examPromptElapsed >= EXAM_NUDGE_MS) {
+        stopExamPromptTimer();
+        showExamPrompt(r);
+      }
+    }, 5000);
   }
 
   // Public hooks used by viewer.js

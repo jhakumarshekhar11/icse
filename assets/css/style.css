@@ -1129,3 +1129,8 @@ html[data-theme="light"] .v-live { border-color: rgba(22, 163, 74, 0.38); backgr
 :root[data-theme="light"] .req-f select option { background: #fff; color: #111; }
 :root[data-theme="light"] .req-err { color: #c62828; }
 @media (max-width: 520px) { .req-row { grid-template-columns: 1fr; } }
+
+/* ---------- 4-minute timed exam prompt ---------- */
+.toast.toast-exam { max-width: min(380px, calc(100vw - 32px)); gap: 10px; }
+.toast.toast-exam strong { display: block; font-family: var(--font-display); font-size: 0.98rem; color: var(--strong); margin-bottom: 6px; }
+.toast.toast-exam .t-pros { margin: 0; padding-left: 17px; display: grid; gap: 3px; color: var(--muted); font-size: 0.83rem; line-height: 1.4; }
