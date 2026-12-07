@@ -294,25 +294,50 @@
           return null;
         }
         return res.json().then(function (j) {
-          var counts = {}, total = 0, now = Math.floor(Date.now() / 1000), fields = j.fields || {};
+          var counts = {}, total = 0, stale = [], now = Math.floor(Date.now() / 1000), fields = j.fields || {};
           Object.keys(fields).forEach(function (k) {
             if (k === '_last' || k.indexOf('s_') !== 0) return;
             var raw = (fields[k] || {}).stringValue || '';
             var sep = raw.lastIndexOf('|');
-            if (sep <= 0) return;
-            var pid = raw.slice(0, sep);
-            var ts = Number(raw.slice(sep + 1)) || 0;
-            if (!pid || !ts) return;
-            if (now - ts <= s.liveTtl && ts <= now + 300) {
+            var pid = sep > 0 ? raw.slice(0, sep) : '';
+            var ts = sep > 0 ? (Number(raw.slice(sep + 1)) || 0) : 0;
+            if (pid && ts && now - ts <= s.liveTtl && ts <= now + 300) {
               counts[pid] = (counts[pid] || 0) + 1;
               total++;
+            } else if (/^s_[a-z0-9]{8,16}$/.test(k)) {
+              stale.push(k);
             }
           });
-          var out = { counts: counts, total: total };
+          var out = { counts: counts, total: total, stale: stale };
           try { localStorage.setItem('icse:liveCache', JSON.stringify({ t: Date.now(), v: out })); } catch (e) { /* ignore */ }
           return out;
         });
       }).catch(function () { return null; });
+    },
+
+    // Removes expired s_... session fields from stats/live in a single write (called by Admin)
+    pruneWatching: function (keys) {
+      var s = setup(); if (!s) return Promise.resolve(0);
+      var list = (Array.isArray(keys) ? keys : []).filter(function (k) { return /^s_[a-z0-9]{8,16}$/.test(k); }).slice(0, 400);
+      if (!list.length) return Promise.resolve(0);
+      var body = JSON.stringify({
+        writes: [{
+          update: { name: s.path + '/' + s.live, fields: {} },
+          updateMask: { fieldPaths: list }
+        }]
+      });
+      return fetch(s.base + ':commit?key=' + s.key, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: body
+      }).then(function (res) {
+        if (!res.ok) {
+          res.text().then(function (t) { console.warn('Live cleanup: Firestore answered ' + res.status, t.slice(0, 300)); }).catch(function () {});
+          return 0;
+        }
+        try { localStorage.removeItem('icse:liveCache'); } catch (e) { /* ignore */ }
+        return list.length;
+      }).catch(function () { return 0; });
     }
   };
 

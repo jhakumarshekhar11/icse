@@ -206,14 +206,14 @@
     else if (!dlFresh && cDl) state.live = cDl.v || {};
     if (a) { state.opens = a.opens || {}; state.exams = a.exams || {}; try { localStorage.setItem('icse:counts3', JSON.stringify({ t: Date.now(), o: state.opens, e: state.exams })); } catch { /* ignore */ } }
     else if (!actFresh && cAct) { state.opens = cAct.o || {}; state.exams = cAct.e || {}; }
-    if (w && w.counts) state.watching = w.counts;
+    if (w && w.counts) { state.watching = w.counts; if (w.stale && w.stale.length && C.pruneWatching) C.pruneWatching(w.stale); }
     renderLibrary();
   }
   async function refreshWatching(force = false) {
     const c = CFG.counter, C = window.ICSE_COUNTER;
     if (!state.user || !c || !c.enabled || !C || !C.ready() || !C.fetchWatching) return;
     const w = await C.fetchWatching(force);
-    if (w && w.counts) { state.watching = w.counts; if (state.tab === 'library') renderLibrary(); }
+    if (w && w.counts) { state.watching = w.counts; if (w.stale && w.stale.length && C.pruneWatching) C.pruneWatching(w.stale); if (state.tab === 'library') renderLibrary(); }
   }
   setInterval(() => { if (state.user && state.tab === 'library' && !document.hidden) refreshWatching(true); }, 25000);
   async function refreshHead() {
