@@ -5392,6 +5392,36 @@
         "mass",
         "energy"
       ]
+    },
+    {
+      "id": "computer-2017-specimen-paper",
+      "title": "ICSE 2017 CTA",
+      "subject": "computer",
+      "class": "X",
+      "type": "Specimen Papers",
+      "year": 2017,
+      "file": "/pdfs/computer-2017-specimen-paper.pdf",
+      "pages": 4,
+      "size_kb": 73,
+      "added": "2026-12-07",
+      "updated": "2026-12-07",
+      "downloads": 0,
+      "description": "Specimen paper of Computer Applications 2017. Covers java, array, constructor and switch case.",
+      "tags": [
+        "java",
+        "array",
+        "constructor",
+        "switch case",
+        "binary search",
+        "linear search",
+        "system",
+        "member function",
+        "print",
+        "store",
+        "println",
+        "number"
+      ],
+      "minutes": 120
     }
   ],
   "examDefaults": {
