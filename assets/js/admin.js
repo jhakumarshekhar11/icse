@@ -26,7 +26,7 @@
   const PALETTE = ['#7aa2ff', '#5eead4', '#f0abfc', '#86efac', '#fcd34d', '#fdba74', '#67e8f9', '#fda4af', '#c4b5fd', '#f9a8d4'];
 
   const state = {
-    user: null, data: { subjects: [], types: [], resources: [] }, live: {}, opens: {}, exams: {}, headMsg: '',
+    user: null, data: { subjects: [], types: [], resources: [] }, live: {}, opens: {}, exams: {}, watching: {}, headMsg: '',
     sort: { key: 'updated', dir: -1 }, filters: { q: '', subject: '', type: '', year: '', status: '' },
     selected: new Set(), tab: 'upload', uploadMode: 'single', last: Date.now(), tax: null, tiers: null, editor: null, urls: []
   };
@@ -45,6 +45,7 @@
   const dlTotal = (r) => (r.downloads || 0) + (state.live[r.id] || 0);
   const openTotal = (r) => (r.opens || 0) + (state.opens[r.id] || 0);
   const examTotal = (r) => (r.exams || 0) + (state.exams[r.id] || 0);
+  const watchTotal = (r) => state.watching[r.id] || 0;
 
   /* ---------- toasts, dialogs ---------- */
   function toast(msg) {
@@ -196,17 +197,25 @@
     const actFresh = !force && cAct && Date.now() - cAct.t < ttl;
     if (dlFresh) state.live = cDl.v || {};
     if (actFresh) { state.opens = cAct.o || {}; state.exams = cAct.e || {}; }
-    if (dlFresh && actFresh) { renderLibrary(); return; }
-    const [v, a] = await Promise.all([
+    const [v, a, w] = await Promise.all([
       dlFresh ? Promise.resolve(null) : C.fetchAll(),
-      actFresh ? Promise.resolve(null) : (C.fetchActivity ? C.fetchActivity() : Promise.resolve(null))
+      actFresh ? Promise.resolve(null) : (C.fetchActivity ? C.fetchActivity() : Promise.resolve(null)),
+      C.fetchWatching ? C.fetchWatching(force) : Promise.resolve(null)
     ]);
     if (v) { state.live = v; try { localStorage.setItem('icse:counts2', JSON.stringify({ t: Date.now(), v })); } catch { /* ignore */ } }
     else if (!dlFresh && cDl) state.live = cDl.v || {};
     if (a) { state.opens = a.opens || {}; state.exams = a.exams || {}; try { localStorage.setItem('icse:counts3', JSON.stringify({ t: Date.now(), o: state.opens, e: state.exams })); } catch { /* ignore */ } }
     else if (!actFresh && cAct) { state.opens = cAct.o || {}; state.exams = cAct.e || {}; }
+    if (w && w.counts) state.watching = w.counts;
     renderLibrary();
   }
+  async function refreshWatching(force = false) {
+    const c = CFG.counter, C = window.ICSE_COUNTER;
+    if (!state.user || !c || !c.enabled || !C || !C.ready() || !C.fetchWatching) return;
+    const w = await C.fetchWatching(force);
+    if (w && w.counts) { state.watching = w.counts; if (state.tab === 'library') renderLibrary(); }
+  }
+  setInterval(() => { if (state.user && state.tab === 'library' && !document.hidden) refreshWatching(true); }, 45000);
   async function refreshHead() {
     try {
       const h = await GH.history(1);
@@ -1436,7 +1445,7 @@
         : (a, b) => rank(a) - rank(b) || pos.get(b.id) - pos.get(a.id));
       return list;
     }
-    const get = { title: (r) => r.title.toLowerCase(), subject: (r) => sub(r).toLowerCase(), type: (r) => String(r.type), year: (r) => Number(r.year) || 0, downloads: dlTotal, opens: openTotal, exams: examTotal, updated: (r) => r.updated || r.added || '' }[key];
+    const get = { title: (r) => r.title.toLowerCase(), subject: (r) => sub(r).toLowerCase(), type: (r) => String(r.type), year: (r) => Number(r.year) || 0, downloads: dlTotal, opens: openTotal, exams: examTotal, watching: watchTotal, updated: (r) => r.updated || r.added || '' }[key];
     list.sort((a, b) => { const x = get(a), y = get(b); return (x < y ? -1 : x > y ? 1 : 0) * dir; });
     return list;
   }
@@ -1481,6 +1490,7 @@
         <td class="c-dl dim" data-l="Downloads" title="${esc((r.downloads || 0) + ' starting + ' + (state.live[r.id] || 0) + ' live')}">${fmtCount(dlTotal(r))}</td>
         <td class="c-open dim" data-l="Opens" title="${esc((r.opens || 0) + ' starting + ' + (state.opens[r.id] || 0) + ' live')}">${fmtCount(openTotal(r))}</td>
         <td class="c-exam dim" data-l="Exams" title="${esc((r.exams || 0) + ' starting + ' + (state.exams[r.id] || 0) + ' live')}">${isPaperType(r.type) || examTotal(r) > 0 ? fmtCount(examTotal(r)) : '–'}</td>
+        <td class="c-live dim" data-l="Watching">${watchTotal(r) > 0 ? `<span class="badge watching" title="${esc(plural(watchTotal(r), 'student') + ' watching right now')}"><i class="live-dot" aria-hidden="true"></i>${fmtCount(watchTotal(r))}</span>` : '–'}</td>
         <td class="c-up dim" data-l="Updated">${esc(fmtDate(r.updated || r.added))}</td>
         <td class="c-act">
           <button class="ib" data-act="preview" type="button" aria-label="Preview ${esc(r.title)}" title="Preview">${icon('read')}</button>
@@ -1488,12 +1498,14 @@
           <button class="ib del" data-act="delete" type="button" aria-label="Delete ${esc(r.title)}" title="Delete">${icon('trash')}</button>
         </td></tr>`;
     });
-    $('#rows').innerHTML = rows.join('') || `<tr class="empty-row"><td colspan="11">${state.data.resources.length ? 'No resources match these filters.' : 'No resources yet. Upload your first PDF.'}</td></tr>`;
+    $('#rows').innerHTML = rows.join('') || `<tr class="empty-row"><td colspan="12">${state.data.resources.length ? 'No resources match these filters.' : 'No resources yet. Upload your first PDF.'}</td></tr>`;
     const totDl = list.reduce((a, r) => a + dlTotal(r), 0);
     const totOpen = list.reduce((a, r) => a + openTotal(r), 0);
     const totExam = list.reduce((a, r) => a + examTotal(r), 0);
+    const totLive = list.reduce((a, r) => a + watchTotal(r), 0);
     const setStat = (sel, n) => { const el = $(sel); if (el) { el.textContent = fmtCount(n); el.title = n.toLocaleString('en-IN'); } };
-    setStat('#stDl', totDl); setStat('#stOpen', totOpen); setStat('#stExam', totExam);
+    setStat('#stDl', totDl); setStat('#stOpen', totOpen); setStat('#stExam', totExam); setStat('#stLive', totLive);
+    const lw = $('#stLiveWrap'); if (lw) lw.classList.toggle('on', totLive > 0);
     $('#libHint').textContent = list.length ? `${plural(list.length, 'resource')} shown. Totals above reflect the current filter (starting counts plus live Firestore counts).` : '';
     const n = state.selected.size;
     $('#bulkBar').hidden = !n; $('#bulkN').textContent = n + ' selected';
@@ -1593,7 +1605,7 @@
     const k = b.dataset.sort; state.sort = { key: k, dir: state.sort.key === k ? -state.sort.dir : (k === 'title' || k === 'subject' || k === 'type' ? 1 : -1) };
     renderLibrary();
   });
-  const SORTS = { upload: { key: 'upload', dir: 1 }, site: { key: 'site', dir: 1 }, updated: { key: 'updated', dir: -1 }, title: { key: 'title', dir: 1 }, year: { key: 'year', dir: -1 }, downloads: { key: 'downloads', dir: -1 }, opens: { key: 'opens', dir: -1 }, exams: { key: 'exams', dir: -1 } };
+  const SORTS = { upload: { key: 'upload', dir: 1 }, site: { key: 'site', dir: 1 }, updated: { key: 'updated', dir: -1 }, title: { key: 'title', dir: 1 }, year: { key: 'year', dir: -1 }, downloads: { key: 'downloads', dir: -1 }, opens: { key: 'opens', dir: -1 }, exams: { key: 'exams', dir: -1 }, watching: { key: 'watching', dir: -1 } };
   $('#refreshCountsBtn').addEventListener('click', async () => {
     const b = $('#refreshCountsBtn'); b.disabled = true;
     try { await loadCounts(true); toast('Counts refreshed from Firestore'); }
@@ -1882,7 +1894,7 @@
     $$('[data-tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === tab));
     $$('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== tab; });
     if (tab === 'upload' && (!state.editor || !state.editor.isDirty())) mountUpload(state.uploadMode);
-    if (tab === 'library') { renderFilters(); renderLibrary(); }
+    if (tab === 'library') { renderFilters(); renderLibrary(); refreshWatching(); }
     if (tab === 'taxonomy' && (!state.tax || !state.tax.dirty)) resetTax();
     if (tab === 'taxonomy' && (!state.tiers || !state.tiers.dirty)) resetTiers();
     if (tab === 'taxonomy' && (!state.xd || !state.xd.dirty)) resetXd();

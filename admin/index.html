@@ -108,7 +108,7 @@
           <select id="fSubject" aria-label="Subject"></select>
           <select id="fType" aria-label="Type"></select>
           <select id="fYear" aria-label="Year"></select>
-          <select id="fSort" aria-label="Sort by"><option value="updated">Recently updated</option><option value="upload">Upload order, oldest first</option><option value="site">Site order, by subject</option><option value="title">Title, A to Z</option><option value="year">Year, newest first</option><option value="downloads">Most downloaded</option><option value="opens">Most opened</option><option value="exams">Most timed exams</option></select>
+          <select id="fSort" aria-label="Sort by"><option value="updated">Recently updated</option><option value="upload">Upload order, oldest first</option><option value="site">Site order, by subject</option><option value="title">Title, A to Z</option><option value="year">Year, newest first</option><option value="downloads">Most downloaded</option><option value="opens">Most opened</option><option value="exams">Most timed exams</option><option value="watching">Most active now</option></select>
           <select id="fStatus" aria-label="Status">
             <option value="">All statuses</option><option value="live">Live</option><option value="draft">Draft</option><option value="timer">Has a timer</option>
           </select>
@@ -117,6 +117,7 @@
           <div class="lib-stat"><span class="lb">Downloads</span><b id="stDl">0</b></div>
           <div class="lib-stat"><span class="lb">Opens</span><b id="stOpen">0</b></div>
           <div class="lib-stat"><span class="lb">Timed exams</span><b id="stExam">0</b></div>
+          <div class="lib-stat lib-stat-live" id="stLiveWrap"><span class="lb"><i class="live-dot" aria-hidden="true"></i>Watching now</span><b id="stLive">0</b></div>
           <button class="btn" id="refreshCountsBtn" type="button" title="Fetch latest counts from Firestore">Refresh counts</button>
         </div>
         <div class="bulk glass" id="bulkBar" hidden>
@@ -137,6 +138,7 @@
               <th><button class="th" data-sort="downloads">Downloads</button></th>
               <th><button class="th" data-sort="opens">Opens</button></th>
               <th><button class="th" data-sort="exams">Exams</button></th>
+              <th><button class="th" data-sort="watching">Watching</button></th>
               <th><button class="th" data-sort="updated">Updated</button></th>
               <th class="c-act"><span class="sr">Actions</span></th>
             </tr></thead>

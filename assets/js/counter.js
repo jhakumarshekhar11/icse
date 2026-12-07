@@ -21,7 +21,10 @@
     var doc = String(c.doc || 'stats/downloads').replace(/^\/|\/$/g, '');
     var path = 'projects/' + f.projectId + '/databases/' + DB + '/documents';
     var act = String(c.activityDoc || 'stats/activity').replace(/^\/|\/$/g, '');
-    return { key: encodeURIComponent(f.apiKey), base: 'https://firestore.googleapis.com/v1/' + path, path: path, doc: doc, act: act };
+    var live = String(c.liveDoc || 'stats/live').replace(/^\/|\/$/g, '');
+    var liveTtl = Math.max(60, Number(c.liveTtlSeconds) || 300);
+    var liveHb = Math.max(45, Number(c.liveHeartbeatSeconds) || 120) * 1000;
+    return { key: encodeURIComponent(f.apiKey), base: 'https://firestore.googleapis.com/v1/' + path, path: path, doc: doc, act: act, live: live, liveTtl: liveTtl, liveHb: liveHb };
   }
 
   // Builds an atomic Firestore REST commit that sets `_last` to the target field name and increments that field by 1.
@@ -152,6 +155,130 @@
         } catch (e) { /* ignore */ }
       }
       send();
+    },
+
+    /* ---------- active viewers (live presence) ---------- */
+    watch: function (id) {
+      var s = setup();
+      if (!s || !id || !ID_OK.test(id)) return false;
+      liveStart(id);
+      return true;
+    },
+
+    unwatch: function () {
+      liveStop();
+    },
+
+    // Resolves to { counts: { paperId: n }, total: N } or null if it could not be read.
+    // Shares a 45s localStorage cache across tabs unless force=true, avoiding duplicate reads on reloads/multi-tab.
+    fetchWatching: function (force) {
+      var s = setup(); if (!s) return Promise.resolve(null);
+      if (!force) {
+        try {
+          var cached = JSON.parse(localStorage.getItem('icse:liveCache') || 'null');
+          if (cached && Date.now() - cached.t < 45000 && cached.v) return Promise.resolve(cached.v);
+        } catch (e) { /* ignore */ }
+      }
+      return fetch(s.base + '/' + s.live + '?key=' + s.key, { cache: 'no-store' }).then(function (res) {
+        if (res.status === 404) return { counts: {}, total: 0 };
+        if (!res.ok) {
+          res.text().then(function (t) { console.warn('Live viewers: reading failed, Firestore answered ' + res.status, t.slice(0, 300)); }).catch(function () {});
+          return null;
+        }
+        return res.json().then(function (j) {
+          var counts = {}, total = 0, now = Math.floor(Date.now() / 1000), fields = j.fields || {};
+          Object.keys(fields).forEach(function (k) {
+            if (k === '_last' || k.indexOf('s_') !== 0) return;
+            var raw = (fields[k] || {}).stringValue || '';
+            var sep = raw.lastIndexOf('|');
+            if (sep <= 0) return;
+            var pid = raw.slice(0, sep);
+            var ts = Number(raw.slice(sep + 1)) || 0;
+            if (!pid || !ts) return;
+            if (now - ts <= s.liveTtl && ts <= now + 300) {
+              counts[pid] = (counts[pid] || 0) + 1;
+              total++;
+            }
+          });
+          var out = { counts: counts, total: total };
+          try { localStorage.setItem('icse:liveCache', JSON.stringify({ t: Date.now(), v: out })); } catch (e) { /* ignore */ }
+          return out;
+        });
+      }).catch(function () { return null; });
     }
   };
+
+  /* ---------- live presence heartbeat internals ---------- */
+  var SID_KEY = 'icse:sid';
+  var liveSid = null, livePaper = null, liveTimer = null, liveBound = false, liveLastSent = 0;
+
+  function getSid() {
+    if (liveSid) return liveSid;
+    try {
+      var saved = sessionStorage.getItem(SID_KEY);
+      if (saved && /^s_[a-z0-9]{8,16}$/.test(saved)) { liveSid = saved; return liveSid; }
+    } catch (e) { /* ignore */ }
+    var chars = 'abcdefghijklmnopqrstuvwxyz0123456789', out = 's_';
+    var bytes = (root.crypto && root.crypto.getRandomValues) ? root.crypto.getRandomValues(new Uint8Array(10)) : null;
+    for (var i = 0; i < 10; i++) out += chars[(bytes ? bytes[i] : Math.floor(Math.random() * 256)) % chars.length];
+    liveSid = out;
+    try { sessionStorage.setItem(SID_KEY, out); } catch (e) { /* ignore */ }
+    return liveSid;
+  }
+
+  function sendLive(paperId, removing) {
+    var s = setup(); if (!s) return;
+    if (!removing) liveLastSent = Date.now();
+    var sid = getSid();
+    var fields = { _last: { stringValue: sid } };
+    if (!removing) fields[sid] = { stringValue: paperId + '|' + Math.floor(Date.now() / 1000) };
+    var body = JSON.stringify({
+      writes: [{
+        update: { name: s.path + '/' + s.live, fields: fields },
+        updateMask: { fieldPaths: ['_last', sid] }
+      }]
+    });
+    var tries = 0;
+    (function send() {
+      tries++;
+      var retry = function () { if (!removing && tries < 3) setTimeout(send, 700 * tries + Math.random() * 400); };
+      try {
+        fetch(s.base + ':commit?key=' + s.key, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body,
+          keepalive: removing || tries === 1
+        }).then(function (res) {
+          if (res.ok) return;
+          if (!removing) res.text().then(function (t) { console.warn('Live viewers: Firestore answered ' + res.status, t.slice(0, 300)); }).catch(function () {});
+          if (res.status === 409 || res.status === 429 || res.status >= 500) retry();
+        }).catch(retry);
+      } catch (e) { /* ignore */ }
+    })();
+  }
+
+  function liveStart(id) {
+    livePaper = id;
+    sendLive(id, false);
+    if (liveTimer) clearInterval(liveTimer);
+    var cfg = setup();
+    liveTimer = setInterval(function () {
+      if (livePaper && !document.hidden) sendLive(livePaper, false);
+    }, cfg ? cfg.liveHb : 120000);
+    if (!liveBound) {
+      liveBound = true;
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden && livePaper && Date.now() - liveLastSent >= 60000) sendLive(livePaper, false);
+      });
+      root.addEventListener('pagehide', function () {
+        if (livePaper) sendLive(livePaper, true);
+      });
+    }
+  }
+
+  function liveStop() {
+    if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+    if (!livePaper) return;
+    var prev = livePaper;
+    livePaper = null;
+    sendLive(prev, true);
+  }
 })(window);

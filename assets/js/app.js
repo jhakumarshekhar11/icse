@@ -28,7 +28,7 @@
   const state = {
     res: [], byId: new Map(), subjects: new Map(), types: [],
     q: '', rest: '', auto: {}, cls: [], subject: [], type: [], year: [], sort: 'year', savedOnly: false, tier: [],
-    saved: new Set(store.get('icse:saved', [])), view: store.get('icse:view', 'grid') === 'list' ? 'list' : 'grid', live: {}, opens: {}, exams: {}, shareFor: null, pushed: false
+    saved: new Set(store.get('icse:saved', [])), view: store.get('icse:view', 'grid') === 'list' ? 'list' : 'grid', live: {}, opens: {}, exams: {}, watching: {}, activePaper: null, shareFor: null, pushed: false
   };
 
   /* ---------- helpers ---------- */
@@ -38,6 +38,7 @@
   const dlCount = (r) => (r.downloads || 0) + (state.live[r.id] || 0);
   const openCount = (r) => (r.opens || 0) + (state.opens[r.id] || 0);
   const examCount = (r) => (r.exams || 0) + (state.exams[r.id] || 0);
+  const watchCount = (r) => state.watching[r.id] || 0;
   const fmtCount = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'k' : String(n));
   const fmtSize = (kb) => (kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB');
   const daysAgo = (r) => Math.floor((Date.now() - r._date) / 864e5);
@@ -232,10 +233,13 @@
   function cardHtml(r) {
     const saved = state.saved.has(r.id);
     const exam = examOk(r);
+    const wn = watchCount(r);
+    const liveStat = `<span class="st st-live" data-live="__ID__"${wn > 0 ? '' : ' hidden'} title="${wn} ${wn === 1 ? 'student' : 'students'} watching right now"><i class="live-dot" aria-hidden="true"></i><b>${fmtCount(wn)}</b><span class="vh"> watching now</span></span>`;
     const stats = [
       stat('count', 'download', dlCount(r), 'downloads'),
       stat('open', 'eye', openCount(r), 'opens'),
-      exam ? stat('exam', 'exam', examCount(r), 'timed exams taken') : ''
+      exam ? stat('exam', 'exam', examCount(r), 'timed exams taken') : '',
+      liveStat
     ].join('').replace(/__ID__/g, esc(r.id));
     const facts = [
       `Class ${esc(r.class)}, ${esc(r.year)}`,
@@ -453,6 +457,28 @@
       b.setAttribute('aria-label', on ? 'Remove bookmark' : 'Save to bookmarks');
     });
   }
+  function refreshWatchingUI() {
+    document.querySelectorAll('[data-live]').forEach((n) => {
+      const id = n.dataset.live;
+      const c = state.watching[id] || 0;
+      n.hidden = c <= 0;
+      if (c > 0) {
+        const b = n.querySelector('b');
+        const v = fmtCount(c);
+        if (b && b.textContent !== v) b.textContent = v;
+        n.title = `${c} ${c === 1 ? 'student' : 'students'} watching right now`;
+      }
+    });
+    const vl = $('#vLive'), vn = $('#vLiveN');
+    if (vl && vn) {
+      const c = state.activePaper ? Math.max(1, state.watching[state.activePaper] || 0) : 0;
+      vl.hidden = !state.activePaper || !(CFG.counter && CFG.counter.enabled && window.ICSE_COUNTER && window.ICSE_COUNTER.ready());
+      if (!vl.hidden) {
+        vn.textContent = fmtCount(c);
+        vl.title = `${c} ${c === 1 ? 'student' : 'students'} watching this paper right now`;
+      }
+    }
+  }
   function refreshCounts() {
     const set = (attr, get) => document.querySelectorAll('[data-' + attr + ']').forEach((n) => {
       const r = state.byId.get(n.dataset[attr]); if (!r) return;
@@ -460,6 +486,7 @@
       if (n.textContent !== v) n.textContent = v;
     });
     set('count', dlCount); set('open', openCount); set('exam', examCount);
+    refreshWatchingUI();
   }
 
   /* ---------- bookmarks ---------- */
@@ -504,6 +531,7 @@
     const c = CFG.counter, C = window.ICSE_COUNTER;
     if (!c || !c.enabled || !C || !C.ready()) return;
     loadActivity();                          // opens and timed exams, in parallel
+    loadWatching();                          // active readers right now, in parallel
     const cache = store.get('icse:counts2', null);
     if (cache && Date.now() - cache.t < (c.cacheMinutes || 10) * 6e4) { state.live = cache.v; afterCounts(); return; }
     const v = await C.fetchAll();            // one request for every paper; null if it failed
@@ -532,9 +560,44 @@
   });
   // The reader opening is the one place every way in goes through: the Read button, a share link, Resume,
   // a timed exam, the search page. Counted once per paper per tab session (see counter.js).
+  let watchPoll = null;
+  async function loadWatching(force = false) {
+    const c = CFG.counter, C = window.ICSE_COUNTER;
+    if (!c || !c.enabled || !C || !C.ready() || !C.fetchWatching) return;
+    const res = await C.fetchWatching(force);
+    if (res && res.counts) {
+      state.watching = Object.assign({}, res.counts);
+      if (state.activePaper && !(state.watching[state.activePaper] > 0)) state.watching[state.activePaper] = 1;
+      refreshWatchingUI();
+    }
+    if (!watchPoll) {
+      const ms = Math.max(30, Number(c.livePollSeconds) || 90) * 1000;
+      watchPoll = setInterval(() => { if (!document.hidden) loadWatching(false); }, ms);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) loadWatching(false); });
+    }
+  }
   addEventListener('viewer:open', (e) => {
     const r = e.detail, c = CFG.counter, C = window.ICSE_COUNTER;
-    if (r && c && c.enabled && C && C.ready()) C.open(r.id);
+    if (r && c && c.enabled && C && C.ready()) {
+      C.open(r.id);
+      if (C.watch) {
+        state.activePaper = r.id;
+        C.watch(r.id);
+        state.watching[r.id] = Math.max(1, (state.watching[r.id] || 0) + 1);
+        refreshWatchingUI();
+        setTimeout(() => loadWatching(true), 1500);
+      }
+    }
+  });
+  addEventListener('viewer:close', () => {
+    const C = window.ICSE_COUNTER;
+    if (state.activePaper) {
+      const prev = state.activePaper;
+      state.activePaper = null;
+      if (C && C.unwatch) C.unwatch();
+      if (state.watching[prev] > 0) state.watching[prev]--;
+      refreshWatchingUI();
+    }
   });
   // Every click on a Download button counts: the number on screen goes up at once, and the saved copy of the counts follows.
   function download(r) {
