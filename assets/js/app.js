@@ -281,8 +281,9 @@
         ${meta ? `<span class="m-sep">&middot;</span><span class="m-meta">${meta}</span>` : ''}
         ${badges(r)}
       </div>
+      <h3><a href="${esc(readHref(r))}" data-act="read">${esc(r.title)}</a></h3>
       <div class="row">
-        <h3><a href="${esc(readHref(r))}" data-act="read" title="${esc(r.title)}">${esc(r.title)}</a></h3>
+        <span class="when">${esc(when(r))}</span>
         <div class="m-acts">
           <a class="ib m-read" href="${esc(readHref(r))}" data-act="read" aria-label="Read ${esc(r.title)}" title="Read">${icon('read')}</a>
           ${dlMini(r)}
@@ -516,7 +517,7 @@
       <div class="cont-bar" role="img" aria-label="${pct}% read"><i></i></div>
       <div class="row">
         <span class="when">${esc(where)}${pct ? ' &middot; ' + pct + '%' : ''}</span>
-        <a class="btn btn-primary" style="height:36px;padding:0 14px" href="${esc(readHref(r))}" data-act="read">${icon('read')}Resume</a>
+        <a class="btn btn-primary cont-go" href="${esc(readHref(r))}" data-act="read">${icon('read')}Resume</a>
       </div>
     </article>`;
   }

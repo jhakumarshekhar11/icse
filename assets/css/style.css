@@ -204,12 +204,11 @@ section[id] { scroll-margin-top: 84px; }
   mask-image: none;
 }
 .mini {
-  flex: 0 0 min(310px, 82vw);
-  width: min(310px, 82vw);
+  flex: 0 0 min(300px, 80vw);
+  width: min(300px, 80vw);
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 6px;
+  gap: 5px;
   padding: 10px 13px;
   border-radius: 16px;
   transition: transform 0.2s, border-color 0.25s, box-shadow 0.25s;
@@ -220,20 +219,19 @@ section[id] { scroll-margin-top: 84px; }
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   box-shadow: inset 0 1px 0 rgba(var(--w), 0.12), 0 0 28px color-mix(in srgb, var(--accent) 22%, transparent), 0 14px 28px -18px var(--lift);
 }
-.mini .tl { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); font-size: 0.78rem; white-space: nowrap; overflow: hidden; }
+.mini .tl { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; color: var(--muted); font-size: 0.78rem; }
 .mini .tl .dot { width: 8px; height: 8px; }
-.mini .tl .sn { font-weight: 550; overflow: hidden; text-overflow: ellipsis; }
-.mini .tl .m-sep { color: var(--dim); }
-.mini .tl .m-meta { color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+.mini .tl .sn { font-weight: 550; }
+.mini .tl .m-sep, .mini .tl .m-meta { color: var(--dim); }
 .mini .tl .badge { height: 18px; padding: 0 7px; font-size: 0.68rem; flex: none; }
-.mini .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
-.mini h3 { flex: 1; min-width: 0; margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 0.96rem; line-height: 1.25; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mini h3 a { display: block; overflow: hidden; text-overflow: ellipsis; }
+.mini h3 { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 0.96rem; line-height: 1.28; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.mini .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 4px; }
+.mini .when { color: var(--dim); font-size: 0.78rem; }
 .mini .m-acts { display: flex; align-items: center; gap: 5px; flex: none; }
 .mini .m-read { width: 28px; height: 28px; border-radius: 9px; }
 .mini .m-read .ic { width: 14px; height: 14px; }
-.mini .m-acts .btn { height: 28px !important; padding: 0 10px !important; font-size: 0.78rem; border-radius: 9px; gap: 4px; }
-.mini .m-acts .btn .ic { width: 13px; height: 13px; }
+.mini .m-acts .btn, .mini .cont-go { height: 28px !important; padding: 0 10px !important; font-size: 0.78rem; border-radius: 9px; gap: 5px; }
+.mini .m-acts .btn .ic, .mini .cont-go .ic { width: 13px; height: 13px; }
 
 /* subject pill strip (constantly scrolling + swipeable on desktop and mobile) */
 .subjects {
@@ -1001,11 +999,13 @@ html[data-exam-lock] #vDl, html[data-exam-lock] #vShare, html[data-exam-lock] .v
 .ac-foot { margin-top: 14px; color: var(--dim); font-size: 0.78rem; text-align: center; }
 
 /* ---------- Continue where you left off ---------- */
-.cont { position: relative; padding-right: 16px; }
-.cont .tl { padding-right: 34px; }
-.cont-x { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 9px; opacity: 0.55; }
+#contStrip { display: flex; gap: 14px; scroll-snap-type: x proximity; -webkit-mask-image: none; mask-image: none; }
+.cont { position: relative; scroll-snap-align: start; padding-right: 13px; }
+.cont .tl { padding-right: 30px; }
+.cont-x { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border-radius: 8px; opacity: 0.55; }
+.cont-x .ic { width: 14px; height: 14px; }
 .cont-x:hover, .cont-x:focus-visible { opacity: 1; }
-.cont-bar { height: 3px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 25%, transparent); overflow: hidden; }
+.cont-bar { height: 3px; border-radius: 3px; margin-top: 2px; background: color-mix(in srgb, var(--accent) 25%, transparent); overflow: hidden; }
 .cont-bar i { display: block; height: 100%; width: calc(100% * var(--p, 0)); border-radius: 3px; background: var(--accent); box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent); }
 
 @media (max-width: 560px) {
