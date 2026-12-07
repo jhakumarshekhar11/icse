@@ -215,7 +215,7 @@
     const w = await C.fetchWatching(force);
     if (w && w.counts) { state.watching = w.counts; if (state.tab === 'library') renderLibrary(); }
   }
-  setInterval(() => { if (state.user && state.tab === 'library' && !document.hidden) refreshWatching(true); }, 45000);
+  setInterval(() => { if (state.user && state.tab === 'library' && !document.hidden) refreshWatching(true); }, 25000);
   async function refreshHead() {
     try {
       const h = await GH.history(1);
