@@ -5622,6 +5622,36 @@
         "axis",
         "account"
       ]
+    },
+    {
+      "id": "history-2017-previous-year-paper",
+      "title": "ICSE 2017 History and Civics",
+      "subject": "history",
+      "class": "X",
+      "type": "Previous Year Papers",
+      "year": 2017,
+      "file": "/pdfs/history-2017-previous-year-paper.pdf",
+      "pages": 5,
+      "size_kb": 343,
+      "added": "2026-12-07",
+      "updated": "2026-12-07",
+      "downloads": 0,
+      "description": "PYQ of History & Civics 2017. Covers cabinet, parliament, high court and rajya sabha.",
+      "tags": [
+        "cabinet",
+        "parliament",
+        "high court",
+        "rajya sabha",
+        "prime minister",
+        "lok sabha",
+        "united nations",
+        "second world war",
+        "non aligned movement",
+        "cold war",
+        "home rule",
+        "muslim league"
+      ],
+      "minutes": 120
     }
   ],
   "examDefaults": {
