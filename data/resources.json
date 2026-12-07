@@ -5711,6 +5711,35 @@
         "frequency"
       ],
       "minutes": 120
+    },
+    {
+      "id": "chemistry-2017-previous-year-paper",
+      "title": "ICSE 2017 Chemistry",
+      "subject": "chemistry",
+      "class": "X",
+      "type": "Previous Year Papers",
+      "year": 2017,
+      "file": "/pdfs/chemistry-2017-previous-year-paper.pdf",
+      "pages": 8,
+      "size_kb": 356,
+      "added": "2026-12-07",
+      "updated": "2026-12-07",
+      "downloads": 0,
+      "description": "PYQ of Chemistry 2017. Covers ammonia, sulphuric acid, nitric acid and electrode.",
+      "tags": [
+        "ammonia",
+        "sulphuric acid",
+        "nitric acid",
+        "electrode",
+        "electrolysis",
+        "balanced chemical",
+        "chemical equation",
+        "ammonium hydroxide",
+        "solution",
+        "copper sulphate",
+        "sodium hydroxide",
+        "hydrochloric acid"
+      ]
     }
   ],
   "examDefaults": {
