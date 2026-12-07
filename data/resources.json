@@ -5740,6 +5740,36 @@
         "sodium hydroxide",
         "hydrochloric acid"
       ]
+    },
+    {
+      "id": "biology-2017-previous-year-paper",
+      "title": "ICSE 2017 Biology",
+      "subject": "biology",
+      "class": "X",
+      "type": "Previous Year Papers",
+      "year": 2017,
+      "file": "/pdfs/biology-2017-previous-year-paper.pdf",
+      "pages": 11,
+      "size_kb": 656,
+      "added": "2026-12-07",
+      "updated": "2026-12-07",
+      "downloads": 0,
+      "description": "PYQ of Biology 2017. Covers pollution, chromosomes, cell division and cell cycle.",
+      "tags": [
+        "pollution",
+        "chromosomes",
+        "cell division",
+        "cell cycle",
+        "physiological process",
+        "caused due",
+        "axial flowers",
+        "mentioned hormone",
+        "follow",
+        "plant bearing pure",
+        "study",
+        "terms"
+      ],
+      "minutes": 120
     }
   ],
   "examDefaults": {
