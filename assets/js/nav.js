@@ -23,7 +23,7 @@
   // Sheet header (drag handle + title + close button), shown only in phone bottom-sheet mode
   const head = document.createElement('div');
   head.className = 'nav-sheet-head';
-  head.innerHTML = '<i class="nav-handle" aria-hidden="true"></i><div class="nav-sheet-bar"><span class="nav-sheet-title">Menu</span><button class="ib nav-sheet-x" type="button" aria-label="Close menu"><svg class="ic" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>';
+  head.innerHTML = '<i class="nav-handle" aria-hidden="true"></i><div class="nav-sheet-bar"><span class="nav-sheet-title">Menu</span><button class="ib nav-sheet-x" type="button" aria-label="Close menu"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>';
   panel.insertBefore(head, panel.firstChild);
 
   // Sync a right-aligned Dark/Light status pill on the Theme button inside the menu
