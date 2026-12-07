@@ -18,7 +18,7 @@
   // Landing on a paper's own page counts as an open (once per session, so reading it afterwards is not counted twice)
   try {
     var cc = (window.ICSE_CONFIG || {}).counter, pid = b.getAttribute('data-id');
-    if (cc && cc.enabled && pid && window.ICSE_COUNTER && window.ICSE_COUNTER.ready()) window.ICSE_COUNTER.open(pid);
+    if (cc && cc.enabled && pid && window.ICSE_COUNTER && window.ICSE_COUNTER.ready()) { window.ICSE_COUNTER.open(pid); if (window.ICSE_COUNTER.watch) window.ICSE_COUNTER.watch(pid); }
   } catch (e) { /* ignore */ }
 
   // Every click on Download counts

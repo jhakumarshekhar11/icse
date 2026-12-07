@@ -1044,3 +1044,16 @@ body:has(.consent:not(.out)) .filter-flag { display: none; }
   .nav-links .ic { width: 20px; height: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { .nav-links { animation: none; } }
+/* ---------- active viewers (live presence) ---------- */
+.live-dot { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; display: inline-block; flex: none; box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.65); animation: icse-live-pulse 2s infinite; }
+@keyframes icse-live-pulse { 70% { box-shadow: 0 0 0 7px rgba(74, 222, 128, 0); } 100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0); } }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+.card .stats .st-live { color: #6ee7a0; gap: 6px; }
+.card .stats .st-live b { color: #86efac; }
+.card .stats .st-live[hidden] { display: none; }
+.v-live { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px; border-radius: 999px; border: 1px solid rgba(74, 222, 128, 0.35); background: rgba(74, 222, 128, 0.1); color: #86efac; font-size: 0.82rem; font-weight: 550; font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; }
+.v-live[hidden] { display: none; }
+.v-live b { font-weight: 700; }
+html[data-theme="light"] .live-dot { background: #16a34a; box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.5); }
+html[data-theme="light"] .card .stats .st-live, html[data-theme="light"] .card .stats .st-live b { color: #15803d; }
+html[data-theme="light"] .v-live { border-color: rgba(22, 163, 74, 0.38); background: rgba(22, 163, 74, 0.1); color: #15803d; }

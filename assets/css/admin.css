@@ -533,3 +533,12 @@ html[data-theme="light"] .bitem-st.bad { color: #c62828; border-color: rgba(239,
 html[data-theme="light"] .bi-e { color: #c62828; }
 html[data-theme="light"] .bitem-exam { background: rgba(0, 0, 0, 0.025); }
 html[data-theme="light"] .bulk-actions { background: rgba(255, 255, 255, 0.94); box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.2); }
+
+/* ---------- active viewers (admin library) ---------- */
+.lib-stat-live .lb { display: inline-flex; align-items: center; gap: 6px; }
+.lib-stat-live:not(.on) .live-dot { background: var(--dim); box-shadow: none; animation: none; opacity: 0.5; }
+.lib-stat-live.on b { color: #86efac; }
+.tbl .c-live { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.badge.watching { display: inline-flex; align-items: center; gap: 6px; color: #86efac; border-color: rgba(74, 222, 128, 0.4); background: rgba(74, 222, 128, 0.1); }
+html[data-theme="light"] .lib-stat-live.on b { color: #15803d; }
+html[data-theme="light"] .badge.watching { color: #15803d; border-color: rgba(22, 163, 74, 0.4); background: rgba(22, 163, 74, 0.1); }
