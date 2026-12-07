@@ -185,7 +185,6 @@
   .fields, .bulk-form { grid-template-columns: 1fr; }
   .who { display: none; }
   .adm-bar .btn { padding: 0 12px; }
-  .adm-bar .btn .ic + * { }
 }
 
 /* keyword suggestions */
@@ -260,7 +259,6 @@
   .fileinfo .btn { flex: 1 1 auto; height: 42px; }
   .ed-actions { position: sticky; bottom: 0; z-index: 6; margin: 0 -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: rgba(10, 10, 10, 0.95); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--line); }
   .ed-actions .btn { flex: 1 1 auto; }
-  .upload-fix { }
 
   /* subjects and types */
   .tax-card { padding: 16px; }

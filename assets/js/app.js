@@ -9,7 +9,7 @@
     strip: $('#strip'), subjects: $('#subjectGrid'), grid: $('#grid'), count: $('#count'),
     chipsClass: $('#chipsClass'), rowClass: $('#rowClass'), chipsSubject: $('#chipsSubject'),
     chipsType: $('#chipsType'), chipsYear: $('#chipsYear'), sort: $('#sortSeg'), view: $('#viewSeg'),
-    savedBtn: $('#savedBtn'), filterBtn: $('#filterBtn'), filterCount: $('#filterCount'), filters: $('#filters'), chipsTier: $('#chipsTier'), rowTier: $('#rowTier'), savedCount: $('#savedCount'), recentSub: $('#recentSub'),
+    savedBtn: $('#savedBtn'), filterBtn: $('#filterBtn'), filterCount: $('#filterCount'), filters: $('#filters'), chipsTier: $('#chipsTier'), rowTier: $('#rowTier'), savedCount: $('#savedCount'), recentSub: $('#recentSub'), recentToggle: $('#recentToggle'),
     spot: $('#spot'), page: $('#page'),
     dlg: $('#shareDlg'), shName: $('#shName'), shLink: $('#shLink'), shQr: $('#shQr'),
     shCopy: $('#shCopy'), shNative: $('#shNative'), shWa: $('#shWa'), shReport: $('#shReport'), shClose: $('#shClose'),
@@ -28,7 +28,7 @@
   const state = {
     res: [], byId: new Map(), subjects: new Map(), types: [],
     q: '', rest: '', auto: {}, cls: [], subject: [], type: [], year: [], sort: 'year', savedOnly: false, tier: [],
-    saved: new Set(store.get('icse:saved', [])), view: store.get('icse:view', 'grid') === 'list' ? 'list' : 'grid', live: {}, opens: {}, exams: {}, watching: {}, activePaper: null, shareFor: null, pushed: false
+    saved: new Set(store.get('icse:saved', [])), view: store.get('icse:view', 'grid') === 'list' ? 'list' : 'grid', recentExpanded: false, live: {}, opens: {}, exams: {}, watching: {}, activePaper: null, shareFor: null, pushed: false
   };
 
   /* ---------- helpers ---------- */
@@ -272,13 +272,18 @@
   }
 
   function miniHtml(r) {
+    const meta = [r.type, r.year].filter(Boolean).map(esc).join(' &middot; ');
     return `
     <article class="mini glass gh" style="--accent:${esc(r.accent)}" data-id="${esc(r.id)}">
-      <div class="tl"><i class="dot"></i>${esc(r.subject_name)}${badges(r)}</div>
+      <div class="tl"><i class="dot"></i><span class="sn">${esc(r.subject_name)}</span>${badges(r)}</div>
       <h3><a href="${esc(readHref(r))}" data-act="read">${esc(r.title)}</a></h3>
+      ${meta ? `<p class="meta">${meta}</p>` : ''}
       <div class="row">
         <span class="when">${esc(when(r))}</span>
-        ${dlMini(r)}
+        <div class="m-acts">
+          <a class="btn" style="height:36px;padding:0 12px" href="${esc(readHref(r))}" data-act="read" aria-label="Read ${esc(r.title)}">${icon('read')}Read</a>
+          ${dlMini(r)}
+        </div>
       </div>
     </article>`;
   }
@@ -404,10 +409,89 @@
     startSubjectMarquee();
   }
 
+  let stripMarqueeRaf = 0, stripMarqueeBound = false;
+  function stopStripMarquee() {
+    if (stripMarqueeRaf) { cancelAnimationFrame(stripMarqueeRaf); stripMarqueeRaf = 0; }
+  }
+  function startStripMarquee() {
+    stopStripMarquee();
+    const box = el.strip;
+    const track = box && box.querySelector('.strip-track');
+    if (!box || !track || state.recentExpanded || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let paused = false, resumeTimer = 0, last = 0, carry = 0;
+    const pause = () => { paused = true; clearTimeout(resumeTimer); };
+    const resume = (delay) => { clearTimeout(resumeTimer); resumeTimer = setTimeout(() => { paused = false; last = 0; }, delay || 0); };
+    if (!stripMarqueeBound) {
+      stripMarqueeBound = true;
+      box.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') pause(); });
+      box.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') resume(0); });
+      box.addEventListener('focusin', pause);
+      box.addEventListener('focusout', () => resume(0));
+      box.addEventListener('touchstart', pause, { passive: true });
+      box.addEventListener('touchend', () => resume(700), { passive: true });
+      box.addEventListener('touchcancel', () => resume(700), { passive: true });
+      box.addEventListener('wheel', () => { pause(); resume(900); }, { passive: true });
+    }
+    const SPEED = 28; // slightly gentler than subject pills so titles & buttons are easy to read
+    const step = (ts) => {
+      stripMarqueeRaf = requestAnimationFrame(step);
+      if (document.hidden || paused || state.recentExpanded) { last = 0; return; }
+      const half = track.scrollWidth / 2;
+      if (half <= box.clientWidth) { last = 0; return; }
+      if (!last) { last = ts; return; }
+      const dt = Math.min(ts - last, 64) / 1000;
+      last = ts;
+      carry += SPEED * dt;
+      if (carry >= 1) {
+        const px = Math.floor(carry);
+        carry -= px;
+        let next = box.scrollLeft + px;
+        if (next >= half) next -= half;
+        box.scrollLeft = next;
+      }
+    };
+    stripMarqueeRaf = requestAnimationFrame(step);
+  }
+
   function renderStrip() {
-    const recent = [...state.res].sort((a, b) => b._date - a._date).slice(0, 7);
-    el.strip.innerHTML = recent.map(miniHtml).join('');
-    el.recentSub.textContent = recent.length ? 'Latest ' + recent.length + ' uploads' : '';
+    const byNewest = (a, b) => b._date - a._date || a.title.localeCompare(b.title);
+    const newItems = state.res.filter(isNew).sort(byNewest);
+    const items = newItems.length ? newItems : [...state.res].sort(byNewest).slice(0, 7);
+    el.recentSub.textContent = newItems.length ? plural(newItems.length, 'new upload') : (items.length ? 'Latest ' + items.length + ' uploads' : '');
+
+    if (el.recentToggle) {
+      const showBtn = items.length > 3;
+      el.recentToggle.hidden = !showBtn;
+      if (showBtn) {
+        el.recentToggle.setAttribute('aria-pressed', state.recentExpanded);
+        el.recentToggle.textContent = state.recentExpanded ? 'Auto-scroll' : 'Show all ' + items.length;
+      }
+    }
+
+    el.strip.classList.toggle('is-grid', state.recentExpanded);
+    if (state.recentExpanded) {
+      stopStripMarquee();
+      el.strip.scrollLeft = 0;
+      el.strip.innerHTML = items.map(miniHtml).join('');
+      return;
+    }
+
+    if (items.length < 2) {
+      stopStripMarquee();
+      el.strip.innerHTML = items.map(miniHtml).join('');
+      return;
+    }
+
+    const cards = items.map(miniHtml);
+    const dup = cards.map((h) => h.replace('<article ', '<article aria-hidden="true" ').replace(/<(a|button)/g, '<$1 tabindex="-1" '));
+    el.strip.innerHTML = `<div class="strip-track">${cards.join('')}${dup.join('')}</div>`;
+    startStripMarquee();
+  }
+  if (el.recentToggle) {
+    el.recentToggle.addEventListener('click', () => {
+      state.recentExpanded = !state.recentExpanded;
+      renderStrip();
+    });
   }
 
   function renderQuick() {
