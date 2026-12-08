@@ -14,7 +14,7 @@
   const today = () => new Date().toLocaleDateString('en-CA');
   const fmtDate = (d) => { const x = new Date(String(d).length === 10 ? d + 'T00:00:00' : d); return isNaN(x) ? '–' : x.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }); };
   const fmtSize = (kb) => (kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : Math.round(kb) + ' KB');
-  const fmtCount = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'k' : String(n));
+  const fmtCount = (n) => Number(n || 0).toLocaleString('en-IN');
   function ago(iso) {
     const s = (Date.now() - new Date(iso).getTime()) / 1000;
     if (s < 60) return 'just now';
@@ -215,7 +215,7 @@
     const w = await C.fetchWatching(force);
     if (w && w.counts) { state.watching = w.counts; if (w.stale && w.stale.length && C.pruneWatching) C.pruneWatching(w.stale); if (state.tab === 'library') renderLibrary(); }
   }
-  setInterval(() => { if (state.user && state.tab === 'library' && !document.hidden) refreshWatching(true); }, 25000);
+  setInterval(() => { if (state.user && state.tab === 'library' && !document.hidden) refreshWatching(true); }, 45000);
   async function refreshHead() {
     try {
       const h = await GH.history(1);
