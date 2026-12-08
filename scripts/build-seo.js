@@ -64,22 +64,27 @@ function main() {
   const live = (data.resources || []).filter((r) => !r.draft && subjects.has(r.subject));
   const classLabel = '10';
 
-  // ----- group resources into landing pages: any non-empty mix of subject / type / year -----
+  // ----- group resources into high-value hub landing pages (avoiding thin 1-2 file combinatorial pages) -----
+  const HUB_SHAPES = [['subject'], ['type'], ['year'], ['subject', 'type']];
   const pages = new Map();
   live.forEach((r) => {
     const s = subjects.get(r.subject);
     const seg = { subject: slug(s.name), type: slug(r.type), year: String(r.year) };
-    for (let mask = 1; mask < 8; mask++) {
-      const keys = ['subject', 'type', 'year'].filter((k, i) => mask & (1 << i));
+    HUB_SHAPES.forEach((keys) => {
       const url = '/' + keys.map((k) => seg[k]).join('/') + '/';
-      if (RESERVED.has(seg[keys[0]])) continue;
+      if (RESERVED.has(seg[keys[0]])) return;
       if (!pages.has(url)) pages.set(url, { url, subject: '', type: '', year: '', subjectId: '', items: [] });
       const g = pages.get(url);
       if (keys.includes('subject')) { g.subject = s.name; g.subjectId = s.id; }
       if (keys.includes('type')) g.type = r.type;
       if (keys.includes('year')) g.year = String(r.year);
       g.items.push(r);
-    }
+    });
+  });
+  // Drop thin (<3 resources) year or subject+type pages so Google only sees rich hubs
+  pages.forEach((g, url) => {
+    const isTopHub = (g.subject && !g.type && !g.year) || (g.type && !g.subject && !g.year);
+    if (!isTopHub && g.items.length < 3) pages.delete(url);
   });
   const byDate = (a, b) => String(b.added).localeCompare(String(a.added)) || a.title.localeCompare(b.title);
 
@@ -179,11 +184,7 @@ function main() {
     <section>
       <h2>Details</h2>
       <dl class="paper-facts">${row('Class', classLabel)}${row('Subject', subj)}${row('Type', one)}${row('Year', String(r.year))}${row('Pages', r.pages ? String(r.pages) : '')}${row('File size', size)}${row('Format', 'PDF')}${row('Added', fmtDate(r.added))}</dl>
-    </section>${phrases.length ? `
-    <section>
-      <h2>Also searched as</h2>
-      <div class="paper-tags">${phrases.map((x) => `<span>${esc(x)}</span>`).join('')}</div>
-    </section>` : ''}${topics.length && !['Notes', 'Maps'].includes(r.type) ? `
+    </section>${topics.length && !['Notes', 'Maps'].includes(r.type) ? `
     <section>
       <h2>${esc(subj)} topics students look for</h2>
       <div class="paper-tags">${topics.map((x) => `<span>${esc(x)}</span>`).join('')}</div>
@@ -212,7 +213,7 @@ function main() {
       const ld = [
         { '@context': 'https://schema.org', '@type': 'LearningResource', name: heading, description: r.description || undefined, url: canon,
           educationalLevel: 'Class ' + classLabel, learningResourceType: r.type, about: subj, inLanguage: r.subject === 'hindi' ? 'hi' : 'en',
-          keywords: [...tags, ...phrases.slice(0, 8)].length ? [...tags, ...phrases.slice(0, 8)].join(', ') : undefined,
+          keywords: tags.length ? tags.join(', ') : undefined,
           datePublished: r.added, dateModified: r.updated || r.added, isAccessibleForFree: true, publisher: { '@type': 'Person', name: OWNER },
           isPartOf: { '@type': 'WebSite', name: 'ICSE Class 10 Resources', url: SITE + '/' },
           encoding: { '@type': 'MediaObject', contentUrl: abs(r.file), encodingFormat: 'application/pdf', contentSize: r.size_kb ? r.size_kb + ' KB' : undefined } },
@@ -445,7 +446,6 @@ function main() {
   urls.push({ loc: SITE + '/tos/', lm: '' });
   pages.forEach((g, url) => { if (!soloUrls.has(url)) urls.push({ loc: SITE + url, lm: latest(g.items) }); });
   if (paperPagesOk) live.forEach((r) => urls.push({ loc: SITE + paperUrls.get(r), lm: String(r.updated || r.added) }));
-  live.forEach((r) => urls.push({ loc: abs(r.file), lm: String(r.added) }));
   const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     urls.map((u) => `  <url><loc>${esc(u.loc)}</loc>${u.lm ? `<lastmod>${esc(u.lm)}</lastmod>` : ''}</url>`).join('\n') + '\n</urlset>\n';
   fs.writeFileSync(path.join(ROOT, 'sitemap.xml'), xml);
