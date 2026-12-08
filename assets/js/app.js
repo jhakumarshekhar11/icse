@@ -1421,6 +1421,18 @@
     shareOpen: () => !el.dlg.hidden || reqDlgOpen() || !!(window.Exam && Exam.dialogOpen())
   };
 
+  // Dismissible announcement banner for ISC Class 12 Resources
+  const iscBanner = $('#iscBanner'), iscClose = $('#iscBannerClose');
+  if (iscBanner && !store.get('icse:isc-banner:off', '')) {
+    iscBanner.hidden = false;
+    if (iscClose) {
+      iscClose.addEventListener('click', () => {
+        iscBanner.hidden = true;
+        store.set('icse:isc-banner:off', '1');
+      });
+    }
+  }
+
   /* ---------- exam countdown (edit data/exams.json) ----------
      The time comes from the web server's clock (the HTTP Date header), not from the
      visitor's device, so a wrong date or time on their phone or PC does not change it.

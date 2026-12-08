@@ -1208,3 +1208,17 @@ html[data-theme="light"] .v-live { border-color: rgba(22, 163, 74, 0.38); backgr
 .toast.toast-exam { max-width: min(380px, calc(100vw - 32px)); gap: 10px; }
 .toast.toast-exam strong { display: block; font-family: var(--font-display); font-size: 0.98rem; color: var(--strong); margin-bottom: 6px; }
 .toast.toast-exam .t-pros { margin: 0; padding-left: 17px; display: grid; gap: 3px; color: var(--muted); font-size: 0.83rem; line-height: 1.4; }
+
+/* ---------- ISC launch announcement banner ---------- */
+.isc-banner {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-top: 14px; padding: 10px 12px 10px 16px; border-radius: 18px;
+  border-color: var(--line-hi);
+}
+.isc-banner[hidden] { display: none; }
+.isc-banner p { flex: 1 1 220px; margin: 0; font-size: 0.9rem; color: var(--muted); line-height: 1.4; }
+.isc-banner p strong { color: var(--strong); font-weight: 600; }
+.isc-b-acts { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
+.isc-b-acts .btn { height: 34px; padding: 0 14px; font-size: 0.84rem; border-radius: 999px; }
+.isc-b-acts .ib { width: 32px; height: 32px; border-radius: 10px; border-color: transparent; background: none; color: var(--dim); }
+.isc-b-acts .ib:hover { color: var(--strong); background: var(--glass-hi); }
