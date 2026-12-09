@@ -6427,13 +6427,14 @@
       "class": "X",
       "type": "Question Banks",
       "year": 2027,
-      "file": "/pdfs/englishlang-2027-question-bank.pdf",
-      "pages": 19,
-      "size_kb": 559,
+      "file": "/pdfs/englishlang-2027-question-bank-v2.pdf",
+      "pages": 37,
+      "size_kb": 1023,
       "added": "2026-12-09",
       "updated": "2026-12-09",
       "downloads": 0,
-      "description": "Question bank for English Language.",
+      "rev": 2,
+      "description": "Question bank for English Language with answer key. Covers transformation of sentences and other grammar portion",
       "tags": [
         "egin",
         "stu den",
@@ -6446,7 +6447,11 @@
         "orou ghl",
         "dience lef",
         "king",
-        "fini"
+        "fini",
+        "transformation of sentences",
+        "answer key",
+        "ince",
+        "wou ldn"
       ]
     }
   ],
