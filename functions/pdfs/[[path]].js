@@ -1,4 +1,5 @@
 // Cloudflare Pages Function: blocks direct access to raw /pdfs/* URLs and redirects visitors to the UI.
+// Place at: functions/pdfs/[[path]].js
 // Only same-origin non-navigation fetches from the site's PDF reader and download buttons (sending
 // X-Requested-By: icse-ui) receive the raw PDF bytes.
 
@@ -28,6 +29,11 @@ async function getFileToIdMap(context, origin) {
 export async function onRequest(context) {
   const { request } = context;
   const url = new URL(request.url);
+
+  // Safety guard: never intercept non-/pdfs/ routes (prevents redirect loops even if placed at functions/[[path]].js)
+  if (!url.pathname.startsWith('/pdfs/')) {
+    return context.next();
+  }
 
   const reqBy = request.headers.get('X-Requested-By');
   const fetchSite = request.headers.get('Sec-Fetch-Site');
