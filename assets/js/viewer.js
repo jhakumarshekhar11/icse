@@ -68,7 +68,9 @@
       // verbosity: ERRORS only. PDF.js otherwise logs a "Warning: TT: ..." line for every PDF whose
       // embedded font hinting uses instructions it doesn't implement (common from many PDF producers);
       // harmless \u2014 it just skips that hint and draws the glyph outline directly \u2014 but noisy.
-      const task = lib.getDocument({ url: res.file, verbosity: lib.VerbosityLevel.ERRORS });
+      const pdfOpts = { url: res.file, verbosity: lib.VerbosityLevel.ERRORS };
+      if (res.file && !res.file.startsWith('blob:') && !res.file.startsWith('data:')) pdfOpts.httpHeaders = { 'X-Requested-By': 'icse-ui' };
+      const task = lib.getDocument(pdfOpts);
       S.task = task;
       task.onProgress = (p) => { if (token === S.token && p.total) setStatus('loading', 'Loading ' + Math.round((p.loaded / p.total) * 100) + '%'); };
       const doc = await task.promise;
@@ -141,7 +143,7 @@
       const a = document.createElement('a');
       a.className = 'btn btn-primary'; a.href = S.res.file; a.setAttribute('download', App().fileName(S.res));
       a.textContent = 'Download PDF';
-      a.addEventListener('click', () => App().download(S.res));
+      a.addEventListener('click', (e) => { e.preventDefault(); App().download(S.res); });
       const retry = document.createElement('button');
       retry.type = 'button'; retry.className = 'btn'; retry.textContent = 'Try again';
       retry.addEventListener('click', () => { const r = S.res, pg = S.cur, lf = S.lastFocus; if (!r) return; S.open = false; open(r, pg > 1 ? pg : 0); S.lastFocus = lf; });
@@ -604,7 +606,7 @@
   el.page.addEventListener('change', () => goTo(parseInt(el.page.value, 10)));
   el.save.addEventListener('click', () => { if (S.res) { App().toggleSave(S.res.id); syncSave(); } });
   el.share.addEventListener('click', () => S.res && App().share(S.res));
-  el.dl.addEventListener('click', () => S.res && App().download(S.res));
+  el.dl.addEventListener('click', (e) => { e.preventDefault(); S.res && App().download(S.res); });
   el.report.addEventListener('click', () => { /* mailto opens in a new tab */ });
 
   let rz = 0;

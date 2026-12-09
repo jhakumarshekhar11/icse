@@ -696,7 +696,19 @@
     }
   });
   // Every click on a Download button counts: the number on screen goes up at once, and the saved copy of the counts follows.
+  async function fetchAndSavePdf(url, name) {
+    const res = await fetch(url, { headers: { 'X-Requested-By': 'icse-ui' } });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const blob = await res.blob();
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objUrl; a.download = name; a.style.display = 'none';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(objUrl), 60000);
+  }
+
   function download(r) {
+    if (!r || !r.file) return;
     toast('Download started');
     nudgeOnDownload();
     const c = CFG.counter;
@@ -708,6 +720,7 @@
       if (cache && cache.v) { cache.v[r.id] = (cache.v[r.id] || 0) + 1; store.set('icse:counts2', cache); }
       refreshCounts();
     }
+    fetchAndSavePdf(r.file, fileName(r)).catch(() => toast('Download failed — try again'));
   }
 
   /* ---------- report + share ---------- */
@@ -968,7 +981,7 @@
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return; // let the browser open a new tab
         e.preventDefault(); openReader(r); break;
       case 'exam': e.preventDefault(); openReader(r, 0, true); break;
-      case 'download': download(r); break;           // native download proceeds
+      case 'download': e.preventDefault(); download(r); break;
       case 'save': toggleSave(r.id); break;
       case 'share': share(r); break;
       case 'reset': resetAll(); break;
@@ -1334,8 +1347,8 @@
     d.querySelector('[data-req-text]').focus();
   }
 
-  /* ---------- 3-minute timed exam prompt ---------- */
-  const EXAM_NUDGE_MS = 3 * 60 * 1000;
+  /* ---------- 4-minute timed exam prompt ---------- */
+  const EXAM_NUDGE_MS = 4 * 60 * 1000;
   let examPromptIv = 0, examPromptPaperId = null, examPromptElapsed = 0, examPromptLast = 0;
 
   function stopExamPromptTimer() {
@@ -1420,18 +1433,6 @@
     all: () => state.res,   // full resource list, for compare.js's search picker
     shareOpen: () => !el.dlg.hidden || reqDlgOpen() || !!(window.Exam && Exam.dialogOpen())
   };
-
-  // Dismissible announcement banner for ISC Class 12 Resources
-  const iscBanner = $('#iscBanner'), iscClose = $('#iscBannerClose');
-  if (iscBanner && !store.get('icse:isc-banner:off', '')) {
-    iscBanner.hidden = false;
-    if (iscClose) {
-      iscClose.addEventListener('click', () => {
-        iscBanner.hidden = true;
-        store.set('icse:isc-banner:off', '1');
-      });
-    }
-  }
 
   /* ---------- exam countdown (edit data/exams.json) ----------
      The time comes from the web server's clock (the HTTP Date header), not from the

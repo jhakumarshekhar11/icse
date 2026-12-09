@@ -264,7 +264,9 @@
     setStatus('loading', 'Loading');
     const token = ++S.token;
     try {
-      const task = lib.getDocument({ url: res.file });
+      const cmpOpts = { url: res.file };
+      if (res.file && !res.file.startsWith('blob:') && !res.file.startsWith('data:')) cmpOpts.httpHeaders = { 'X-Requested-By': 'icse-ui' };
+      const task = lib.getDocument(cmpOpts);
       S.task = task;
       const doc = await task.promise;
       if (token !== S.token) { doc.destroy(); return; }
