@@ -812,6 +812,7 @@
   function cleanUrl() {
     const u = new URL(location.href);
     u.searchParams.delete('file'); u.searchParams.delete('page');
+    if (/^#page=\d+/i.test(u.hash)) u.hash = '';
     history.replaceState(null, '', u.pathname + (u.search || '') + u.hash);
   }
   function pageChanged(n) {
@@ -827,8 +828,16 @@
     if (!id) { if (Viewer.isOpen()) Viewer.close(); return; }
     const r = state.byId.get(id);
     if (!r) { toast('That file could not be found'); cleanUrl(); return; }
-    if (initial && !history.state) history.replaceState({ reader: false }, '', location.href);
-    Viewer.open(r, parseInt(p.get('page'), 10) || 0);
+    const hm = /^#page=(\d+)/i.exec(location.hash || '');
+    const startPage = parseInt(p.get('page'), 10) || (hm ? parseInt(hm[1], 10) : 0);
+    if (hm) {
+      const u = new URL(location.href); u.hash = '';
+      if (startPage > 1) u.searchParams.set('page', startPage);
+      history.replaceState(initial && !history.state ? { reader: false } : history.state, '', u.pathname + (u.search || ''));
+    } else if (initial && !history.state) {
+      history.replaceState({ reader: false }, '', location.href);
+    }
+    Viewer.open(r, startPage);
     if (p.get('exam') === '1') {   // ?file=ID&exam=1 opens the paper with the timer dialog
       const u = new URL(location.href); u.searchParams.delete('exam');
       history.replaceState(history.state, '', u);
