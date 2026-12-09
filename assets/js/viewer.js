@@ -31,8 +31,10 @@
     total: 0, locked: false, readyP: null, resolveReady: null,
     lastFocus: null, raf: 0, rerender: 0, saveTimer: 0, hideTimer: 0,
     noSave: false,  // set by dropProgress() when this paper was just removed from Continue, see flushPage()
-    outline: []     // chapter/section headings found in this PDF's own text, see scanOutline()
+    outline: [],    // chapter/section headings found in this PDF's own text, see scanOutline()
+    queue: new Set(), activeRenders: 0, fastScroll: false, scrollTimer: 0, lastScrollY: 0, lastScrollT: 0
   };
+  const MAX_CONCURRENT = 2;
   const App = () => window.App;
   // Pages an exam in progress allows on this paper (0 = all of them). The marking scheme stays out of reach.
   const lockPages = (res) => (window.Exam && window.Exam.lockPages ? window.Exam.lockPages(res) : 0);
@@ -121,8 +123,14 @@
 
   function teardown() {
     S.token++;
-    clearTimeout(S.rerender);
-    S.pages.forEach((p) => { try { p._task && p._task.cancel(); } catch { /* already done */ } });
+    clearTimeout(S.rerender); clearTimeout(S.scrollTimer);
+    S.queue.clear(); S.activeRenders = 0; S.fastScroll = false;
+    S.pages.forEach((p) => {
+      p._vis = false;
+      clearTimeout(p._tlTimer);
+      try { p._task && p._task.cancel(); } catch { /* already done */ }
+      try { p._tl && p._tl.cancel(); } catch { /* already done */ }
+    });
     if (S.io) { S.io.disconnect(); S.io = null; }
     if (S.task) { try { S.task.destroy(); } catch { /* ignore */ } S.task = null; }
     S.doc = null; S.pages = []; S.n = 0; S.total = 0; S.locked = false;
@@ -169,7 +177,7 @@
       el.pages.appendChild(d); S.pages.push(d);
     }
     layout();
-    S.io = new IntersectionObserver(onIntersect, { root: el.scroll, rootMargin: '120% 0px 120% 0px' });
+    S.io = new IntersectionObserver(onIntersect, { root: el.scroll, rootMargin: '50% 0px 50% 0px' });
     S.pages.forEach((p) => S.io.observe(p));
   }
 
@@ -183,14 +191,40 @@
   }
 
   function onIntersect(entries) {
+    let added = false;
     for (const e of entries) {
-      if (e.isIntersecting) renderPage(e.target);
-      else release(e.target);
+      const pg = e.target;
+      pg._vis = e.isIntersecting;
+      if (e.isIntersecting) {
+        if (pg._rs !== S.scale && pg._busy !== S.scale) { S.queue.add(pg); added = true; }
+      } else {
+        S.queue.delete(pg);
+        release(pg);
+      }
+    }
+    if (added && !S.fastScroll) drainQueue();
+  }
+
+  function drainQueue() {
+    if (S.fastScroll || !S.doc) return;
+    while (S.activeRenders < MAX_CONCURRENT && S.queue.size) {
+      // Pick the queued visible page closest to the current viewport page
+      let best = null, bestDist = Infinity;
+      for (const pg of S.queue) {
+        if (!pg._vis || pg._rs === S.scale || pg._busy === S.scale) { S.queue.delete(pg); continue; }
+        const d = Math.abs(+pg.dataset.n - S.cur);
+        if (d < bestDist) { bestDist = d; best = pg; }
+      }
+      if (!best) break;
+      S.queue.delete(best);
+      renderPage(best);
     }
   }
 
   function release(pg) {
+    clearTimeout(pg._tlTimer);
     try { pg._task && pg._task.cancel(); } catch { /* ignore */ }
+    pg._task = null;
     pg._busy = 0; pg._rs = 0;
     try { pg._tl && pg._tl.cancel(); } catch { /* ignore */ }
     pg._tl = null;
@@ -202,33 +236,46 @@
 
   async function renderPage(pg) {
     const scale = S.scale, token = S.token;
-    if (pg._rs === scale || pg._busy === scale) return;
+    if (!pg._vis || pg._rs === scale || pg._busy === scale) return;
     pg._busy = scale;
+    S.activeRenders++;
+    let c = null;
     try { pg._task && pg._task.cancel(); } catch { /* ignore */ }
     try {
       const page = await S.doc.getPage(+pg.dataset.n);
-      if (token !== S.token) return;
+      if (token !== S.token || !pg._vis || scale !== S.scale) return;
       const v1 = page.getViewport({ scale: 1 });
       const vp = page.getViewport({ scale });
-      let dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
       const px = vp.width * vp.height * dpr * dpr;
-      if (px > 16e6) dpr *= Math.sqrt(16e6 / px);
-      const c = document.createElement('canvas');
+      if (px > 6e6) dpr *= Math.sqrt(6e6 / px);
+      c = document.createElement('canvas');
       c.width = Math.floor(vp.width * dpr); c.height = Math.floor(vp.height * dpr);
       const task = page.render({ canvasContext: c.getContext('2d', { alpha: false }), viewport: vp, transform: [dpr, 0, 0, dpr, 0, 0] });
       pg._task = task;
       await task.promise;
-      if (token !== S.token || scale !== S.scale) return;
-      pg.querySelectorAll('canvas').forEach((o) => o.remove());
-      pg.appendChild(c);
-      addText(pg, page, vp);
+      if (token !== S.token || !pg._vis || scale !== S.scale) {
+        c.width = c.height = 0; c = null; return;
+      }
+      pg.querySelectorAll('canvas').forEach((o) => { o.width = o.height = 0; o.remove(); });
+      pg.appendChild(c); c = null;
       pg._rs = scale; pg.classList.add('ready');
       const r = v1.height / v1.width;
       if (Math.abs(r - (pg._ratio || S.ratio)) > 0.002) { pg._ratio = r; pg.style.height = vp.width * r + 'px'; }
+      // Defer textLayer build slightly so rapid scrolling never stalls on DOM span creation
+      clearTimeout(pg._tlTimer);
+      pg._tlTimer = setTimeout(() => {
+        if (token === S.token && pg._vis && pg._rs === scale && !S.fastScroll) addText(pg, page, vp);
+      }, 90);
     } catch (e) {
+      if (c) { c.width = c.height = 0; }
       if (!e || e.name !== 'RenderingCancelledException') console.warn('Render failed', e);
     } finally {
       if (pg._busy === scale) pg._busy = 0;
+      if (token === S.token) {
+        S.activeRenders = Math.max(0, S.activeRenders - 1);
+        drainQueue();
+      }
     }
   }
 
@@ -236,7 +283,7 @@
   function addText(pg, page, vp) {
     try { pg._tl && pg._tl.cancel(); } catch { /* ignore */ }
     const old = pg.querySelector('.textLayer'); if (old) old.remove();
-    if (!lib.renderTextLayer) return;
+    if (!lib.renderTextLayer || !pg._vis) return;
     const box = document.createElement('div');
     box.className = 'textLayer';
     box.style.setProperty('--scale-factor', vp.scale);
@@ -251,7 +298,8 @@
     clearTimeout(S.rerender);
     S.rerender = setTimeout(() => {
       if (!S.io) return;
-      S.pages.forEach((p) => { try { p._task && p._task.cancel(); } catch { /* ignore */ } p._busy = 0; });
+      S.queue.clear();
+      S.pages.forEach((p) => { clearTimeout(p._tlTimer); try { p._task && p._task.cancel(); } catch { /* ignore */ } p._busy = 0; });
       S.io.disconnect();
       S.pages.forEach((p) => S.io.observe(p));
     }, 150);
@@ -344,15 +392,32 @@
   function updateCur() {
     const sc = el.scroll;
     const y = sc.scrollTop + sc.clientHeight * 0.3;
-    let c = 1;
-    for (let i = 0; i < S.pages.length; i++) { if (S.pages[i].offsetTop <= y) c = i + 1; else break; }
+    let lo = 0, hi = S.pages.length - 1, c = 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (S.pages[mid].offsetTop <= y) { c = mid + 1; lo = mid + 1; }
+      else hi = mid - 1;
+    }
     if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 4) c = S.n;
     setCur(c);
     const max = sc.scrollHeight - sc.clientHeight;
     el.prog.style.width = (max > 0 ? (sc.scrollTop / max) * 100 : 0) + '%';
   }
   el.scroll.addEventListener('scroll', () => {
-    if (S.raf || !S.pages.length) return;
+    if (!S.pages.length) return;
+    const now = performance.now(), top = el.scroll.scrollTop;
+    const dt = Math.max(1, now - S.lastScrollT);
+    const speed = Math.abs(top - S.lastScrollY) / dt; // px per ms
+    S.lastScrollY = top; S.lastScrollT = now;
+    if (speed > 2.5) {
+      S.fastScroll = true;
+      clearTimeout(S.scrollTimer);
+      S.scrollTimer = setTimeout(() => { S.fastScroll = false; drainQueue(); }, 90);
+    } else if (S.fastScroll) {
+      clearTimeout(S.scrollTimer);
+      S.scrollTimer = setTimeout(() => { S.fastScroll = false; drainQueue(); }, 60);
+    }
+    if (S.raf) return;
     S.raf = requestAnimationFrame(() => { S.raf = 0; updateCur(); });
   }, { passive: true });
 
@@ -498,6 +563,10 @@
     const flat = [];
     for (let p = 1; p <= S.n; p++) {
       if (token !== S.token) return;   // a different document was opened meanwhile; drop this scan
+      while ((S.fastScroll || S.activeRenders > 0) && token === S.token) {
+        await new Promise((r) => setTimeout(r, 80));
+      }
+      if (token !== S.token) return;
       let tc;
       try { tc = await (await S.doc.getPage(p)).getTextContent(); } catch { continue; }
       for (const line of groupLines(tc.items)) {
