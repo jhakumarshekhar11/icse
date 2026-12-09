@@ -21,10 +21,22 @@
     if (cc && cc.enabled && pid && window.ICSE_COUNTER && window.ICSE_COUNTER.ready()) { window.ICSE_COUNTER.open(pid); if (window.ICSE_COUNTER.watch) window.ICSE_COUNTER.watch(pid); }
   } catch (e) { /* ignore */ }
 
-  // Every click on Download counts
-  b.addEventListener('click', function () {
+  // Every click on Download counts and fetches via UI header so raw /pdfs/* URLs stay protected
+  b.addEventListener('click', function (e) {
+    var href = b.getAttribute('href');
+    if (!href) return;
+    e.preventDefault();
     var c = (window.ICSE_CONFIG || {}).counter, id = b.getAttribute('data-id');
-    if (!c || !c.enabled || !id || !window.ICSE_COUNTER) return;
-    window.ICSE_COUNTER.hit(id);
+    if (c && c.enabled && id && window.ICSE_COUNTER) window.ICSE_COUNTER.hit(id);
+    var name = b.getAttribute('download') || 'paper.pdf';
+    fetch(href, { headers: { 'X-Requested-By': 'icse-ui' } })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+      .then(function (blob) {
+        var u = URL.createObjectURL(blob), a = document.createElement('a');
+        a.href = u; a.download = name; a.style.display = 'none';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
+      })
+      .catch(function () { /* silent */ });
   });
 })();

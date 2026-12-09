@@ -1982,7 +1982,16 @@
 
   // Hooks the shared reader expects
   window.App = {
-    fileName: (r) => slug(r.title || 'resource') + '.pdf', reportHref: () => '#', download: () => {}, toggleSave: () => {},
+    fileName: (r) => slug(r.title || 'resource') + '.pdf', reportHref: () => '#', download: (r) => {
+      if (!r || !r.file) return;
+      const name = slug(r.title || 'resource') + '.pdf';
+      if (r.file.startsWith('blob:') || r.file.startsWith('data:')) {
+        const a = document.createElement('a'); a.href = r.file; a.download = name; a.click(); return;
+      }
+      fetch(r.file, { headers: { 'X-Requested-By': 'icse-ui' } }).then((res) => res.ok ? res.blob() : Promise.reject())
+        .then((blob) => { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); })
+        .catch(() => {});
+    }, toggleSave: () => {},
     isSaved: () => false, share: () => {}, closeReader: () => Viewer.close(), pageChanged: () => {}, shareOpen: () => false
   };
 
