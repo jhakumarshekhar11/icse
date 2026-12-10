@@ -284,7 +284,7 @@
       if (!force) {
         try {
           var cached = JSON.parse(localStorage.getItem('icse:liveCache') || 'null');
-          if (cached && Date.now() - cached.t < 25000 && cached.v) return Promise.resolve(cached.v);
+          if (cached && Date.now() - cached.t < 45000 && cached.v) return Promise.resolve(cached.v);
         } catch (e) { /* ignore */ }
       }
       return fetch(s.base + '/' + s.live + '?key=' + s.key, { cache: 'no-store' }).then(function (res) {
