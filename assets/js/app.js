@@ -709,6 +709,8 @@
 
   function download(r) {
     if (!r || !r.file) return;
+    // Downloading needs a free account: guests get the sign-in card instead (the download resumes after sign-in)
+    if (window.Account && Account.gateDownload && Account.gateDownload(r, () => download(r))) return;
     toast('Download started');
     nudgeOnDownload();
     const c = CFG.counter;

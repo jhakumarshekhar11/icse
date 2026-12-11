@@ -26,6 +26,9 @@
     var href = b.getAttribute('href');
     if (!href) return;
     e.preventDefault();
+    // Guests are asked to sign in first (the download resumes by itself afterwards)
+    var h1 = document.querySelector('h1');
+    if (window.Account && Account.gateDownload && Account.gateDownload({ title: h1 ? h1.textContent.trim() : '' }, function () { b.click(); })) return;
     var c = (window.ICSE_CONFIG || {}).counter, id = b.getAttribute('data-id');
     if (c && c.enabled && id && window.ICSE_COUNTER) window.ICSE_COUNTER.hit(id);
     var name = b.getAttribute('download') || 'paper.pdf';

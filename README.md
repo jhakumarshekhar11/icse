@@ -38,7 +38,7 @@ Read every PDF in the browser, run a timed exam on any paper, and manage it all 
 | **Sorting:** Latest year (default, newest year first), Oldest added, Most downloaded. | **Every change is one Git commit**, so Cloudflare Pages redeploys on its own and Undo is one click. |
 | **In-page PDF reader** with zoom, page jump, fullscreen, pinch and swipe. A chapterwise question bank also gets a collapsible **Contents** sidebar, built automatically from its own text. | **SEO built at deploy time:** a page for every subject, type, year and paper, plus a sitemap. |
 | **Timed exams** with reading time, a countdown, a beep, History and scores. The marking scheme stays hidden until time is up. | **Per-subject exam defaults** for writing time and total marks, editable in the admin. |
-| **Bookmarks, share links, QR codes, WhatsApp share** and a "Report an error" button. **Optional accounts** (email or Google) sync bookmarks, history, progress and theme, with a "Continue where you left off" row. | **Download, open and timed exam counters** kept in your own Firebase project (two small Firestore documents), shown on every card. |
+| **Bookmarks, share links, QR codes, WhatsApp share** and a "Report an error" button. **Free accounts** (email or Google, needed to download) sync bookmarks, history, progress and theme, with a "Continue where you left off" row. | **Download, open and timed exam counters** kept in your own Firebase project (two small Firestore documents), shown on every card. |
 | **Countdown to ICSE 2027**, read from the server clock, so a wrong phone clock cannot change it. | **Light and dark mode** on the site and the admin. They follow the device until you pick one. |
 
 ### Chapters sidebar in the reader
@@ -441,7 +441,7 @@ After the first deploy, submit `https://icse.shekharjha.tech/sitemap.xml` in Goo
 
 ## Accounts and sync
 
-Accounts are **optional**. Without one the site works exactly as before. A student who signs up or logs in (email and password, or Google) gets these saved to their account and shared across their devices:
+Reading is open to everyone, but **downloading needs an account**. A guest who presses Download (on a card, in the reader or on a paper's own page) sees a sign-in card listing what an account gives (downloads, timed exams, history, synced bookmarks and progress); after signing in or signing up, the download starts by itself. On a deployment with no Firebase keys there are no accounts, so downloads stay open. A student who signs up or logs in (email and password, or Google) gets these saved to their account and shared across their devices:
 
 | Saved | Details |
 | --- | --- |

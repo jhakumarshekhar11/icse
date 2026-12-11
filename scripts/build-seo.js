@@ -150,7 +150,7 @@ function main() {
       const crumbs = [['/', 'ICSE Resources'], [sSlug, subj], [tSlug, r.type], [ySlug, String(r.year)]].filter(([u]) => u === '/' || pages.has(u));
       const size = r.size_kb ? fmtSize(r.size_kb) : '', pg = r.pages ? `${r.pages} page${r.pages === 1 ? '' : 's'}` : '';
       const facts = [pg, size].filter(Boolean).join(', ');
-      const lead = `${one} for ICSE Class ${classLabel} ${subj}, ${r.year}.${facts ? ' ' + facts + ',' : ''} free to read online or download.`.replace(/\.\s+(\d)/, '. $1').replace(',,', ',');
+      const lead = `${one} for ICSE Class ${classLabel} ${subj}, ${r.year}.${facts ? ' ' + facts + ',' : ''} free to read online, free account to download.`.replace(/\.\s+(\d)/, '. $1').replace(',,', ',');
       const kinds = typeAliasesOf(r.type).slice(0, 3);
       const alsoLead = kinds.length ? ` Also searched as ${joinWords(kinds)}.` : '';
       const phrases = searchPhrases(r.subject, subj, r.type, r.year, 24);
@@ -255,7 +255,7 @@ function main() {
     if ((title + ' | ICSE Resources').length <= 70) title += ' | ICSE Resources';
     const names = [...g.items].sort(byDate).slice(0, 3).map((r) => tidy(r.title)).join('; ');
     const what = g.type ? (g.type === 'Previous Year Papers' ? (n === 1 ? 'previous year paper (PYQ, board question paper)' : 'previous year papers (PYQ, board question papers)') : lc(T)) : 'papers, notes and solutions';
-    const desc = trim(`Free ICSE Class ${classLabel} ${[subj, what, year].filter(Boolean).join(' ')} PDF${cisce ? ' as released by CISCE' : ''}. ${n} file${n === 1 ? '' : 's'}: ${names}. Read online or download, no sign up needed.`, 158);
+    const desc = trim(`Free ICSE Class ${classLabel} ${[subj, what, year].filter(Boolean).join(' ')} PDF${cisce ? ' as released by CISCE' : ''}. ${n} file${n === 1 ? '' : 's'}: ${names}. Read online with no sign up; a free account is needed to download.`, 158);
     const intro = `${n} free ICSE Class ${classLabel} ${[subj, g.type ? lc(T) : '', year].filter(Boolean).join(' ') || 'resource'}${g.type ? '' : n === 1 ? ' file' : ' files'} ` +
       `for the ICSE board exam. Read each PDF in your browser or download it.`;
     return { heading, title, desc, intro, T, n };
@@ -281,7 +281,7 @@ function main() {
     }
     const faq = [];
     const where = ['ICSE Class ' + classLabel, subj, type ? lc(w.T || type) : 'papers', year].filter(Boolean).join(' ');
-    faq.push([`Where can I download ${where} PDF?`, `Open any file on this page to read it online, or press Download to save the PDF. It is free and needs no account.`]);
+    faq.push([`Where can I download ${where} PDF?`, `Open any file on this page to read it online, or press Download to save the PDF. Reading needs no account; downloading needs a free account.`]);
     if (type === 'Specimen Papers' || type === 'Sample Papers') {
       const y = Number(year);
       faq.push([`Does the ${lc(singular(type))}${year ? ' ' + year : ''} include the marking scheme?`,
@@ -428,7 +428,7 @@ function main() {
     copy: `<div class="seo-copy"><h2>Free ICSE Class 10 papers, specimen papers, sample papers and notes</h2>` +
       `<p>One place for ICSE Class 10 (Class X) study material for the 2027 board exams: previous year board papers, CISCE specimen papers, sample papers, question banks, notes and solutions for English Language, English Literature, Hindi, History and Civics, Geography, Mathematics, Physics, Chemistry, Biology, Commercial Studies (Commerce), Computer Applications and Economic Applications.</p>` +
       (siteKeywords.length ? `<p>Students also search for: ${esc(joinWords(siteKeywords))}.</p>` : '') +
-      `<p>Read every PDF in your browser, download it free, or run a timed exam with a countdown, a beep and a score history. An account is optional and keeps your bookmarks, exam history and place in each paper on all your devices.</p>` +
+      `<p>Read every PDF in your browser, run a timed exam with a countdown, a beep and a score history, or sign in free to download. An account keeps your bookmarks, exam history and place in each paper on all your devices.</p>` +
       `<p>This is an independent library and is not affiliated with CISCE. Check the official CISCE website for the latest specimen papers and notifications.</p></div>`,
     ld: [
       { '@context': 'https://schema.org', '@type': 'WebSite', name: 'ICSE Class 10 Resources', url: SITE + '/',

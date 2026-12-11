@@ -660,7 +660,7 @@
     const close = h('button', { class: 'ib dlg-x', type: 'button', 'aria-label': 'Close', html: ICON.close, onclick: closeDialog });
     dlg = h('div', { class: 'dlg ac-dlg', id: 'authDlg', hidden: true, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'acTitle' },
       h('div', { class: 'dlg-card glass' }, close, D.title, D.sub, D.google, D.or, D.form,
-        h('p', { class: 'ac-foot' }, 'An account is optional. The whole library works without one.')));
+        h('p', { class: 'ac-foot' }, 'Reading is free without an account. An account is needed to download.')));
     wireDialog(dlg, closeDialog);
     document.body.appendChild(dlg);
   }
@@ -899,6 +899,80 @@
     openDialog('signup', saved ? 'Create a free account to save papers and see them on every device.' : 'Create a free account to keep your timed-exam scores and see them on every device.');
   }, true);
 
+  /* ---------- sign-in gate for guests (used by Download) ---------- */
+  // A small "create a free account" card that explains what an account gives. Download shows it to guests.
+  // `proceed` (optional) runs by itself if the visitor signs in or signs up within 10 minutes.
+  let gateEl = null, gateCard = null, gateReturn = null, pendingGo = null, pendingAt = 0;
+  function closeGate() {
+    if (!gateEl || gateEl.hidden) return;
+    gateEl.hidden = true; gateCard.textContent = '';
+    if (gateReturn && gateReturn.focus && document.contains(gateReturn)) gateReturn.focus({ preventScroll: true });
+    gateReturn = null;
+  }
+  function openGate(o) {
+    if (!gateEl) {
+      gateCard = h('div', { class: 'dlg-card glass' });
+      gateEl = h('div', { class: 'dlg x-dlg', id: 'gateDlg', hidden: true, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'gateTitle' }, gateCard);
+      gateEl.addEventListener('mousedown', (e) => { if (e.target === gateEl) closeGate(); });
+      document.addEventListener('keydown', (e) => {
+        if (gateEl.hidden) return;
+        if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeGate(); return; }
+        if (e.key !== 'Tab') return;
+        const f = [...gateCard.querySelectorAll('button:not([disabled])')];
+        if (!f.length) return;
+        const a = f[0], z = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+        else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+        else if (!gateCard.contains(document.activeElement)) { e.preventDefault(); a.focus(); }
+      }, true);
+    }
+    const host = root.Viewer && root.Viewer.fullscreenHost ? root.Viewer.fullscreenHost() : document.body;   // stay visible over a fullscreen reader
+    if (gateEl.parentNode !== host) host.appendChild(gateEl);
+    const toAccount = (mode) => { closeGate(); openDialog(mode, o.reason); };
+    gateCard.textContent = '';
+    const wrap = h('div', { class: 'x-gate' },
+      h('div', { class: 'xg-badge', 'aria-hidden': 'true' }, o.icon || '🔒'),
+      h('h3', { id: 'gateTitle' }, o.title),
+      h('p', { class: 'xg-sub' }, o.sub),
+      h('ul', { class: 'xg-perks' }, (o.perks || []).map((t) => h('li', {}, t))),
+      h('div', { class: 'dlg-acts' },
+        h('button', { type: 'button', class: 'btn btn-primary', 'data-first': true, onclick: () => toAccount('signup') }, 'Create free account'),
+        h('button', { type: 'button', class: 'btn', onclick: () => toAccount('login') }, 'I already have an account')),
+      h('button', { type: 'button', class: 'xg-later', onclick: closeGate }, 'Maybe later'));
+    gateCard.append(wrap);
+    gateReturn = document.activeElement;
+    gateEl.hidden = false;
+    const f = gateCard.querySelector('[data-first]');
+    if (f) f.focus({ preventScroll: true });
+  }
+  // Returns true when the visitor is a guest (the card is shown and the caller must stop), false when signed in.
+  function gateDownload(res, proceed) {
+    if (signedIn()) return false;
+    pendingGo = typeof proceed === 'function' ? proceed : null; pendingAt = Date.now();
+    const name = res && res.title ? '"' + res.title + '"' : 'this paper';
+    openGate({
+      icon: '⬇️',
+      title: 'Sign in to download',
+      sub: 'Reading is free for everyone. Create a free account to download ' + name + ' and unlock the rest.',
+      perks: [
+        'Download any paper, specimen paper, note or solution as a PDF',
+        'Timed exams with reading time and a hidden marking scheme',
+        'Exam history and scores, saved and synced',
+        'Bookmarks and your place in every paper, on all your devices',
+        'Your theme and settings follow you everywhere'
+      ],
+      reason: 'Create a free account to download papers and keep your progress on every device.'
+    });
+    return true;
+  }
+  // Once the visitor signs in, finish the download they asked for
+  root.addEventListener('account:state', (e) => {
+    if (!(e.detail && e.detail.user) || !pendingGo) return;
+    const go = pendingGo, fresh = Date.now() - pendingAt < 10 * 60 * 1000;
+    pendingGo = null; closeGate();
+    if (fresh) setTimeout(go, 400);
+  });
+
   /* ---------- Google One Tap ---------- */
   // Shows Google's "Continue as <name>" prompt to guests on the home page. Only Google's small script is loaded
   // up front; the Firebase bundle is loaded when the student actually taps their account.
@@ -954,6 +1028,7 @@
     recent,
     forget,
     confirmFinish,
+    gateDownload,
     status: () => status
   };
 
