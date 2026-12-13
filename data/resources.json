@@ -6454,6 +6454,36 @@
         "ince",
         "wou ldn"
       ]
+    },
+    {
+      "id": "chemistry-2027-formula-sheet",
+      "title": "Mole Concept And Stoichiometry Formula Sheet",
+      "subject": "chemistry",
+      "class": "X",
+      "type": "Formula Sheets",
+      "year": 2027,
+      "file": "/pdfs/chemistry-2027-formula-sheet.pdf",
+      "pages": 5,
+      "size_kb": 220,
+      "added": "2026-12-13",
+      "updated": "2026-12-13",
+      "downloads": 0,
+      "tier": "loop",
+      "description": "Formula Sheets for Chemistry 2027. Covers stoichiometry and mole concept.",
+      "tags": [
+        "molecular mass",
+        "atomic mass",
+        "stoichiometry",
+        "mole concept",
+        "vapour density",
+        "molecule",
+        "gram",
+        "molar mass",
+        "atomicity",
+        "molar volume",
+        "relative moles",
+        "chemical equation"
+      ]
     }
   ],
   "examDefaults": {
