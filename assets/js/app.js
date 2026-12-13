@@ -487,7 +487,7 @@
     }
 
     const cards = items.map(miniHtml);
-    const dup = cards.map((h) => h.replace('<article ', '<article aria-hidden="true" ').replace(/<(a|button)/g, '<$1 tabindex="-1" '));
+    const dup = cards.map((h) => h.replace('<article ', '<article aria-hidden="true" ').replace(/<(a|button)/g, '<$1 tabindex="-1" '));
     el.strip.innerHTML = `<div class="strip-track">${cards.join('')}${dup.join('')}</div>`;
     startStripMarquee();
   }
@@ -900,9 +900,26 @@
     // Landing pages carry their starting filters in a JSON data block (an inline script would break the CSP)
     let seo = {};
     try { const el = document.getElementById('seo-preset'); if (el) seo = JSON.parse(el.textContent) || {}; } catch (e) { /* ignore */ }
-    const pre = Object.assign({}, seo);
-    ['subject', 'type', 'year'].forEach((k) => { if (p.get(k)) pre[k] = p.get(k); });
     const norm = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const pre = Object.assign({}, seo);
+    // Fallback for old/unbuilt clean URLs (e.g. /physics/2023/ from Google) served via root index.html without #seo-preset
+    if (!pre.subject && !pre.type && !pre.year) {
+      const segs = location.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+      for (const seg of segs) {
+        const ns = norm(decodeURIComponent(seg));
+        if (!ns) continue;
+        if (!pre.year && /^20\d{2}$/.test(ns)) { pre.year = ns; continue; }
+        if (!pre.subject) {
+          const hit = [...state.subjects.values()].find((x) => norm(x.id) === ns || norm(x.name) === ns);
+          if (hit) { pre.subject = hit.id; continue; }
+        }
+        if (!pre.type) {
+          const hit = state.types.find((t) => norm(t) === ns);
+          if (hit) { pre.type = hit; continue; }
+        }
+      }
+    }
+    ['subject', 'type', 'year'].forEach((k) => { if (p.get(k)) pre[k] = p.get(k); });
     const list = (v) => String(v).split(',').map((x) => x.trim()).filter(Boolean);
     if (pre.subject) {
       state.subject = list(pre.subject).map((v) => [...state.subjects.values()].find((x) => x.id === v || norm(x.name) === norm(v) || norm(x.id) === norm(v))).filter(Boolean).map((x) => x.id);
