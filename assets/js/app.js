@@ -69,7 +69,7 @@
   /* ---------- data ---------- */
   async function load() {
     try {
-      const r = await fetch(CFG.dataUrl, { cache: 'no-cache' });
+      const r = await fetch(CFG.dataUrl);
       if (!r.ok) throw new Error(r.status);
       const data = await r.json();
       if (CFG.applyTiers) CFG.applyTiers(data);   // admin-edited tiers from resources.json, if any
@@ -377,12 +377,19 @@
       box.addEventListener('touchcancel', () => resume(700), { passive: true });
       box.addEventListener('wheel', () => { pause(); resume(900); }, { passive: true });
     }
+    let inView = true, half = track.scrollWidth / 2, boxW = box.clientWidth;
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(() => { half = track.scrollWidth / 2; boxW = box.clientWidth; });
+      ro.observe(box); ro.observe(track);
+    }
+    if (window.IntersectionObserver) {
+      new IntersectionObserver((es) => { inView = es[0].isIntersecting; }, { rootMargin: '80px' }).observe(box);
+    }
     const SPEED = 38; // pixels per second
     const step = (ts) => {
       subjMarqueeRaf = requestAnimationFrame(step);
-      if (document.hidden || paused) { last = 0; return; }
-      const half = track.scrollWidth / 2;
-      if (half <= box.clientWidth) { last = 0; return; }
+      if (!inView || document.hidden || paused || document.documentElement.classList.contains('no-scroll')) { last = 0; return; }
+      if (half <= boxW) { last = 0; return; }
       if (!last) { last = ts; return; }
       const dt = Math.min(ts - last, 64) / 1000;
       last = ts;
@@ -436,12 +443,19 @@
       box.addEventListener('touchcancel', () => resume(700), { passive: true });
       box.addEventListener('wheel', () => { pause(); resume(900); }, { passive: true });
     }
+    let inView = true, half = track.scrollWidth / 2, boxW = box.clientWidth;
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(() => { half = track.scrollWidth / 2; boxW = box.clientWidth; });
+      ro.observe(box); ro.observe(track);
+    }
+    if (window.IntersectionObserver) {
+      new IntersectionObserver((es) => { inView = es[0].isIntersecting; }, { rootMargin: '80px' }).observe(box);
+    }
     const SPEED = 28; // slightly gentler than subject pills so titles & buttons are easy to read
     const step = (ts) => {
       stripMarqueeRaf = requestAnimationFrame(step);
-      if (document.hidden || paused || state.recentExpanded) { last = 0; return; }
-      const half = track.scrollWidth / 2;
-      if (half <= box.clientWidth) { last = 0; return; }
+      if (!inView || document.hidden || paused || state.recentExpanded || document.documentElement.classList.contains('no-scroll')) { last = 0; return; }
+      if (half <= boxW) { last = 0; return; }
       if (!last) { last = ts; return; }
       const dt = Math.min(ts - last, 64) / 1000;
       last = ts;
@@ -747,7 +761,8 @@
     const link = shareLink(r);
     el.shName.textContent = r.title;
     el.shLink.value = link;
-    el.shQr.innerHTML = qrSvg(link);
+    el.shQr.innerHTML = '';
+    window.ICSE_LOAD.qrcode().then(() => { if (state.shareFor === r && !el.dlg.hidden) el.shQr.innerHTML = qrSvg(link); }).catch(() => {});
     el.shReport.href = reportHref(r);
     el.shWa.href = 'https://wa.me/?text=' + encodeURIComponent(r.title + ' (ICSE Class 10)\n' + link);
     el.shNative.hidden = !navigator.share;
@@ -946,7 +961,12 @@
     el.q.value = ''; renderChips(); renderGrid(); syncFiltersUrl();
   }
 
-  el.q.addEventListener('input', () => setQuery(el.q.value));
+  let qTimer = 0;
+  el.q.addEventListener('input', () => {
+    el.clear.hidden = !el.q.value;
+    clearTimeout(qTimer);
+    qTimer = setTimeout(() => setQuery(el.q.value), 120);
+  });
   el.form.addEventListener('submit', (e) => { e.preventDefault(); $('#library').scrollIntoView({ behavior: 'smooth' }); });
   el.clear.addEventListener('click', () => setQuery('', true));
   el.quick.addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) setQuery(b.dataset.q, true); });
@@ -1025,13 +1045,17 @@
   });
 
   // Pointer glow
-  let px = 0, py = 0, raf = 0;
+  let px = 0, py = 0, pTarget = null, raf = 0;
   document.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'touch') return;
-    px = e.clientX; py = e.clientY;
-    const c = e.target.closest && e.target.closest('.gh');
-    if (c) { const r = c.getBoundingClientRect(); c.style.setProperty('--mx', e.clientX - r.left + 'px'); c.style.setProperty('--my', e.clientY - r.top + 'px'); }
-    if (!raf) raf = requestAnimationFrame(() => { raf = 0; el.spot.style.transform = `translate(${px}px, ${py}px)`; el.spot.classList.add('on'); });
+    if (e.pointerType === 'touch' || Viewer.isOpen()) return;
+    px = e.clientX; py = e.clientY; pTarget = e.target;
+    if (!raf) raf = requestAnimationFrame(() => {
+      raf = 0;
+      const c = pTarget && pTarget.closest && pTarget.closest('.gh');
+      if (c) { const r = c.getBoundingClientRect(); c.style.setProperty('--mx', (px - r.left) + 'px'); c.style.setProperty('--my', (py - r.top) + 'px'); }
+      el.spot.style.transform = `translate(${px}px, ${py}px)`;
+      el.spot.classList.add('on');
+    });
   }, { passive: true });
   document.addEventListener('pointerleave', () => el.spot.classList.remove('on'));
 
