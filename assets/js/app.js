@@ -225,7 +225,7 @@
     : `<a class="btn btn-primary" href="${esc(r.file)}" download="${esc(fileName(r))}" data-act="download" aria-label="Download ${esc(r.title)}">${icon('download')}Download</a>`;
   const dlMini = (r) => dlLocked(r)
     ? `<button class="btn" style="height:36px;padding:0 12px" type="button" disabled title="${LOCK_TIP}">${icon('download')}PDF</button>`
-    : `<a class="btn btn-primary" style="height:36px;padding:0 12px" href="${esc(r.file)}" download="${esc(fileName(r))}" data-act="download" aria-label="Download ${esc(r.title)}">${icon('download')}PDF</a>`;
+    : `<a class="btn btn-primary" style="height:36px;padding:0 12px" href="${esc(r.file)}" download="${esc(fileName(r))}" data-act="download" aria-label="PDF — Download ${esc(r.title)}">${icon('download')}PDF</a>`;
 
   const stat = (kind, ic, n, word) =>
     `<span class="st st-${kind}" title="${n} ${word}">${icon(ic)}<b data-${kind}="__ID__">${fmtCount(n)}</b><span class="vh"> ${word}</span></span>`;
@@ -410,7 +410,7 @@
       const items = state.res.filter((r) => r.subject === s.id);
       if (!items.length) return '';
       const code = [s.code, s.altCode].filter(Boolean).join(', ');
-      return `<button class="subj glass gh" type="button" data-subject="${esc(s.id)}" style="--accent:${esc(s.accent)}" title="${esc(code ? s.name + ' (Code ' + code + ')' : s.name)}" aria-label="${esc(s.name)}, ${plural(items.length, 'resource')}">
+      return `<button class="subj glass gh" type="button" data-subject="${esc(s.id)}" style="--accent:${esc(s.accent)}" title="${esc(code ? s.name + ' (Code ' + code + ')' : s.name)}" aria-label="${esc(s.name)} ${items.length} ${items.length === 1 ? 'resource' : 'resources'}">
         <i class="dot"></i><span class="name">${esc(s.name)}</span><span class="cnt">${items.length}</span>
       </button>`;
     }).filter(Boolean);
