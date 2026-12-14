@@ -22,9 +22,13 @@
     event: function (name, params) { gtag('event', name, params || {}); }
   };
   gtag('config', id, { anonymize_ip: true, allow_google_signals: false, allow_ad_personalization_signals: false });
-  var s = document.createElement('script');
-  s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(id);
-  document.head.appendChild(s);
+  function loadGtag() {
+    var s = document.createElement('script');
+    s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(id);
+    document.head.appendChild(s);
+  }
+  if (document.readyState === 'complete') (window.requestIdleCallback || setTimeout)(loadGtag, 1500);
+  else window.addEventListener('load', function () { (window.requestIdleCallback || setTimeout)(loadGtag, 1500); }, { once: true });
 
   // One-time notice
   var KEY = 'icse:notice:stats';

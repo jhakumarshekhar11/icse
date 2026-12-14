@@ -322,6 +322,7 @@
     const magic = String.fromCharCode(...new Uint8Array(await file.slice(0, 5).arrayBuffer()));
     if (magic !== '%PDF-') throw new Error('This is not a real PDF. A file can end in .pdf without being one.');
     const buf = new Uint8Array(await file.arrayBuffer());
+    const pdfjsLib = await window.ICSE_LOAD.pdfjs();
     let doc;
     try { doc = await pdfjsLib.getDocument({ data: buf }).promise; }
     catch (e) { throw new Error(e && e.name === 'PasswordException' ? 'This PDF is password protected. Remove the password first.' : 'This PDF could not be opened. It may be damaged.'); }
@@ -342,6 +343,7 @@
     return out;
   }
   async function loadPdfText(blob) {
+    const pdfjsLib = await window.ICSE_LOAD.pdfjs();
     const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
     const t = await pagesText(doc); doc.destroy(); return t;
   }

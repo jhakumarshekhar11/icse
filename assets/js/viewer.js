@@ -3,8 +3,7 @@
 // swipe between pages, fullscreen, and last-page memory.
 (() => {
   'use strict';
-  const lib = window.pdfjsLib;
-  lib.GlobalWorkerOptions.workerSrc = '/assets/vendor/pdf.worker.min.js';
+  let lib = window.pdfjsLib || null;
 
   const $ = (id) => document.getElementById(id);
   const el = {
@@ -70,6 +69,8 @@
       // verbosity: ERRORS only. PDF.js otherwise logs a "Warning: TT: ..." line for every PDF whose
       // embedded font hinting uses instructions it doesn't implement (common from many PDF producers);
       // harmless \u2014 it just skips that hint and draws the glyph outline directly \u2014 but noisy.
+      lib = await window.ICSE_LOAD.pdfjs();
+      if (token !== S.token) return;
       const pdfOpts = { url: res.file, verbosity: lib.VerbosityLevel.ERRORS };
       if (res.file && !res.file.startsWith('blob:') && !res.file.startsWith('data:')) pdfOpts.httpHeaders = { 'X-Requested-By': 'icse-ui' };
       const task = lib.getDocument(pdfOpts);

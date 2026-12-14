@@ -4,7 +4,6 @@
 // a search picker, continuous-scroll pages and basic zoom in/out.
 (() => {
   'use strict';
-  const lib = window.pdfjsLib;
   const CFG = window.ICSE_CONFIG;
   const $ = (id) => document.getElementById(id);
   const el = {
@@ -13,7 +12,7 @@
     pick: $('cmpPick'), refs: $('cmpRefs'), search: $('cmpSearch'), results: $('cmpResults'),
     scroll: $('cmpScroll'), pages: $('cmpPages'), status: $('cmpStatus')
   };
-  if (!el.toggle || !el.pane || !lib) return;
+  if (!el.toggle || !el.pane) return;
 
   const MIN_SCALE = 0.3, MAX_SCALE = 6;
   const App = () => window.App;
@@ -264,6 +263,8 @@
     setStatus('loading', 'Loading');
     const token = ++S.token;
     try {
+      const lib = await window.ICSE_LOAD.pdfjs();
+      if (token !== S.token) return;
       const cmpOpts = { url: res.file };
       if (res.file && !res.file.startsWith('blob:') && !res.file.startsWith('data:')) cmpOpts.httpHeaders = { 'X-Requested-By': 'icse-ui' };
       const task = lib.getDocument(cmpOpts);
