@@ -27,8 +27,12 @@
     s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(id);
     document.head.appendChild(s);
   }
-  if (document.readyState === 'complete') (window.requestIdleCallback || setTimeout)(loadGtag, 1500);
-  else window.addEventListener('load', function () { (window.requestIdleCallback || setTimeout)(loadGtag, 1500); }, { once: true });
+  function scheduleGtag() {
+    if (window.requestIdleCallback) window.requestIdleCallback(loadGtag, { timeout: 1500 });
+    else setTimeout(loadGtag, 1500);
+  }
+  if (document.readyState === 'complete') scheduleGtag();
+  else window.addEventListener('load', scheduleGtag, { once: true });
 
   // One-time notice
   var KEY = 'icse:notice:stats';
