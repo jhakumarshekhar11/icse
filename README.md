@@ -41,31 +41,6 @@ Read every PDF in the browser, run a timed exam on any paper, and manage it all 
 | **Bookmarks, share links, QR codes, WhatsApp share** and a "Report an error" button. **Free accounts** (email or Google, needed to download) sync bookmarks, history, progress and theme, with a "Continue where you left off" row. | **Download, open and timed exam counters** kept in your own Firebase project (two small Firestore documents), shown on every card. |
 | **Countdown to ICSE 2027**, read from the server clock, so a wrong phone clock cannot change it. | **Light and dark mode** on the site and the admin. They follow the device until you pick one. |
 
-### Chapters sidebar in the reader
-
-Some question banks print a clear two-level structure right in the page text \u2014 a top heading for each chapter
-or section, and a sub-heading for each part underneath it. The reader reads that same text in the background
-once a PDF opens, and if it finds that structure, a **Contents** button appears in the toolbar: a collapsible
-sidebar listing every heading and sub-heading, each one jumping straight to its page on click, with the
-current one highlighted as the student scrolls.
-
-This needs no setup per resource \u2014 it isn't admin-entered data, and it doesn't rely on a PDF table-of-contents
-(bookmarks) either, since Word-exported PDFs like these usually don't have one. A PDF without this structure
-(a normal single past paper) simply never shows the button. Two wordings are recognised today:
-
-| Level | Recognised wording | Example |
-| --- | --- | --- |
-| Top (chapter) | `Chapter <number>: <title>` or `Section <number>: <title>` | `Chapter 3: Climate`, `Section 2: Letter Writing (Question 2)` |
-| Sub | `A.`/`B.`/`C.` followed by "Multiple Choice Questions", "Short Questions" or "Long Questions" | `A. Multiple Choice Questions` |
-| Sub | `<number>.<number>` followed by any text | `1.1 ICSE 2026 Board Examination`, `2.1 Board Examination Papers (2023\u20132026)` |
-
-Other wording won't be picked up \u2014 if a future bank titles things differently, the patterns in `scanOutline()`
-in `assets/js/viewer.js` are the place to add it. A cover page that lists all the chapters again (a "Chapters
-Covered" summary) or a real table of contents (with dotted leaders and a page number, like `Chapter 3:
-Climate ..................... 11`) is handled automatically either way: a dotted-leader line is never treated as a
-heading at all, and a chapter-style line is only kept when it's the only one on its page, since a summary
-list bunches several together while a real heading always stands alone at the top of its own page.
-
 ```text
 .
 ├── index.html                 The library page (served at the site root)
