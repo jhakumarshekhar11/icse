@@ -52,10 +52,10 @@ window.ICSE_CONFIG = {
     doc: "stats/downloads",    // the single document that holds every paper's download count
     activityDoc: "stats/activity",   // second document: how many people opened each paper (o-<id>) and started a timed exam on it (e-<id>)
     liveDoc: "stats/live",           // third document: active readers right now (<sessionId>: "<paperId>|<epochSec>")
-    liveTtlSeconds: 300,             // a reader counts as active for 5 min after their last heartbeat (exam-safe quota)
-    liveHeartbeatSeconds: 120,       // how often an open reader refreshes its presence (2 min)
-    livePollSeconds: 90,             // how often the public site refreshes live counts (90s)
-    cacheMinutes: 1
+    liveTtlSeconds: 420,             // a reader counts as active for 7 min after their last heartbeat (exam-safe quota)
+    liveHeartbeatSeconds: 180,       // how often an open reader refreshes its presence (3 min)
+    livePollSeconds: 180,            // how often the public site refreshes live counts (3 min)
+    cacheMinutes: 10                 // cache stats/downloads and stats/activity in localStorage for 10 min
   },
 
   // Order of subjects in the library when no filter is selected (use the subject ids from resources.json)

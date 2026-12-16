@@ -22,9 +22,11 @@
     var path = 'projects/' + f.projectId + '/databases/' + DB + '/documents';
     var act = String(c.activityDoc || 'stats/activity').replace(/^\/|\/$/g, '');
     var live = String(c.liveDoc || 'stats/live').replace(/^\/|\/$/g, '');
-    var liveTtl = Math.max(60, Number(c.liveTtlSeconds) || 300);
-    var liveHb = Math.max(45, Number(c.liveHeartbeatSeconds) || 120) * 1000;
-    return { key: encodeURIComponent(f.apiKey), base: 'https://firestore.googleapis.com/v1/' + path, path: path, doc: doc, act: act, live: live, liveTtl: liveTtl, liveHb: liveHb };
+    var liveTtl = Math.max(60, Number(c.liveTtlSeconds) || 420);
+    var liveHb = Math.max(45, Number(c.liveHeartbeatSeconds) || 180) * 1000;
+    var livePoll = Math.max(30, Number(c.livePollSeconds) || 180);
+    var liveCacheMs = Math.max(60, Math.floor(livePoll * 0.8)) * 1000;
+    return { key: encodeURIComponent(f.apiKey), base: 'https://firestore.googleapis.com/v1/' + path, path: path, doc: doc, act: act, live: live, liveTtl: liveTtl, liveHb: liveHb, liveCacheMs: liveCacheMs };
   }
 
   // Builds an atomic Firestore REST commit that sets `_last` to the target field name and increments that field by 1.
@@ -278,16 +280,17 @@
     },
 
     // Resolves to { counts: { paperId: n }, total: N } or null if it could not be read.
-    // Shares a 45s localStorage cache across tabs unless force=true, avoiding duplicate reads on reloads/multi-tab.
+    // Shares a localStorage cache (scaled to livePollSeconds) across tabs and deduplicates concurrent reads unless force=true.
     fetchWatching: function (force) {
       var s = setup(); if (!s) return Promise.resolve(null);
       if (!force) {
         try {
           var cached = JSON.parse(localStorage.getItem('icse:liveCache') || 'null');
-          if (cached && Date.now() - cached.t < 45000 && cached.v) return Promise.resolve(cached.v);
+          if (cached && Date.now() - cached.t < s.liveCacheMs && cached.v) return Promise.resolve(cached.v);
         } catch (e) { /* ignore */ }
+        if (liveInFlight) return liveInFlight;
       }
-      return fetch(s.base + '/' + s.live + '?key=' + s.key, { cache: 'no-store' }).then(function (res) {
+      var req = fetch(s.base + '/' + s.live + '?key=' + s.key, { cache: 'no-store' }).then(function (res) {
         if (res.status === 404) return { counts: {}, total: 0 };
         if (!res.ok) {
           res.text().then(function (t) { console.warn('Live viewers: reading failed, Firestore answered ' + res.status, t.slice(0, 300)); }).catch(function () {});
@@ -312,7 +315,11 @@
           try { localStorage.setItem('icse:liveCache', JSON.stringify({ t: Date.now(), v: out })); } catch (e) { /* ignore */ }
           return out;
         });
-      }).catch(function () { return null; });
+      }).catch(function () { return null; }).finally(function () {
+        if (liveInFlight === req) liveInFlight = null;
+      });
+      liveInFlight = req;
+      return req;
     },
 
     // Removes expired s_... session fields from stats/live in a single write (called by Admin)
@@ -343,7 +350,7 @@
 
   /* ---------- live presence heartbeat internals ---------- */
   var SID_KEY = 'icse:sid';
-  var liveSid = null, livePaper = null, liveTimer = null, liveBound = false, liveLastSent = 0;
+  var liveSid = null, livePaper = null, liveTimer = null, liveBound = false, liveLastSent = 0, liveInFlight = null;
 
   function getSid() {
     if (liveSid) return liveSid;
@@ -399,7 +406,9 @@
     if (!liveBound) {
       liveBound = true;
       document.addEventListener('visibilitychange', function () {
-        if (!document.hidden && livePaper && Date.now() - liveLastSent >= 60000) sendLive(livePaper, false);
+        var cur = setup();
+        var minGap = cur ? Math.floor(cur.liveHb / 2) : 90000;
+        if (!document.hidden && livePaper && Date.now() - liveLastSent >= minGap) sendLive(livePaper, false);
       });
       root.addEventListener('pagehide', function () {
         if (livePaper) sendLive(livePaper, true);

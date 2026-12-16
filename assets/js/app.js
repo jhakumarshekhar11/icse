@@ -690,7 +690,7 @@
         C.watch(r.id);
         state.watching[r.id] = Math.max(1, (state.watching[r.id] || 0) + 1);
         refreshWatchingUI();
-        setTimeout(() => loadWatching(true), 1500);
+        setTimeout(() => loadWatching(false), 1500);
       }
     }
     if (r) {
