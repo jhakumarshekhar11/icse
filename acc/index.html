@@ -12,9 +12,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&display=swap">
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-  <noscript><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet"></noscript>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/css/style.css">
   <link rel="stylesheet" href="/assets/css/acc.css">
 </head>
@@ -109,7 +107,7 @@
             </div>
           </div>
           <form class="acc-nick-row" id="nickForm">
-            <input id="nickInput" type="text" minlength="3" maxlength="20" pattern="[A-Za-z0-9_-]{3,20}" placeholder="e.g. Centum_2027" autocomplete="off" spellcheck="false" required>
+            <input id="nickInput" type="text" minlength="3" maxlength="20" pattern="[A-Za-z0-9_\-]{3,20}" placeholder="e.g. Centum_2027" autocomplete="off" spellcheck="false" required>
             <button class="btn" id="btnSuggestNick" type="button">Suggest</button>
             <button class="btn btn-primary" type="submit">Save nickname</button>
           </form>
@@ -248,7 +246,7 @@
               <div class="acc-form-row">
                 <label class="acc-field">
                   <span>Your nickname</span>
-                  <input id="duelCreatorName" type="text" minlength="3" maxlength="20" pattern="[A-Za-z0-9_-]{3,20}" placeholder="Set nickname" required>
+                  <input id="duelCreatorName" type="text" minlength="3" maxlength="20" pattern="[A-Za-z0-9_\-]{3,20}" placeholder="Set nickname" required>
                 </label>
                 <label class="acc-field">
                   <span>Score</span>
