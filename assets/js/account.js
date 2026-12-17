@@ -111,7 +111,11 @@
       history: Object.assign({}, loc.history, rem.history),
       progress,
       prefs: Object.assign({}, loc.prefs, rem.prefs),
-      duels: Object.assign({}, loc.duels || {}, rem.duels || {})
+      // a finished duel is never replaced by an older unfinished copy
+      duels: Object.entries(rem.duels || {}).reduce((all, [k, v]) => {
+        if (!(all[k] && all[k].status === 'done' && v.status !== 'done')) all[k] = v;
+        return all;
+      }, Object.assign({}, loc.duels || {}))
     };
   }
   function trim(state) {
@@ -1063,18 +1067,14 @@
     if (period === 'monthly') return new Date(now.getFullYear(), now.getMonth(), 1).getTime();
     return 0;
   }
-  function lbStreak(hist) {
-    const days = [...new Set(hist.map((a) => {
-      const d = new Date(lbToMs(a.at));
-      return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-    }))].sort().reverse();
-    if (!days.length) return 0;
-    let s = 1;
-    for (let i = 1; i < days.length; i++) {
-      if (Math.round((new Date(days[i - 1]) - new Date(days[i])) / 86400000) === 1) s++;
-      else break;
-    }
-    return s;
+  function lbStreak(history) {
+    // whole calendar days, so sorting is numeric; a streak ends unless it reaches today or yesterday
+    const dayNo = (ms) => { const d = new Date(ms); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000; };
+    const days = [...new Set(history.map((a) => dayNo(lbToMs(a.at))))].sort((a, b) => b - a);
+    if (!days.length || dayNo(Date.now()) - days[0] > 1) return 0;
+    let n = 1;
+    while (n < days.length && days[n - 1] - days[n] === 1) n++;
+    return n;
   }
   function lbToFs(v) {
     if (typeof v === 'number') return { integerValue: String(Math.round(v)) };
@@ -1104,7 +1104,7 @@
       const periods = (opts && opts.periods) || ['daily', 'weekly', 'monthly', 'global'];
       const base = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FBCFG.projectId)}/databases/(default)/documents`;
       let token = null;
-      let synced = 0, skipped = 0;
+      let synced = 0, skipped = 0, failed = 0, again = false;
 
       for (const period of periods) {
         const boardId = lbBoardId(period);
@@ -1113,32 +1113,39 @@
         const duels = since ? allDuels.filter((d) => lbToMs(d.at) >= since) : allDuels;
         const ex = hist.length;
         const dw = duels.filter((d) => d.status === 'done' && d.winnerUid === uid).length;
-        const played = duels.filter((d) => d.status === 'done').length;
+        const played = duels.filter((d) => d.status === 'done' && (d.cUid === uid || d.oUid === uid || d.winnerUid === uid)).length;
         const xp = ex * 50 + dw * 30 + played * 15 + (period === 'global' ? st * 10 : 0);
 
         if (xp <= 0 && ex <= 0 && dw <= 0) { skipped++; continue; }
 
-        const prev = ledger[boardId] || null;
-        if (prev && prev.n === nick && prev.xp === xp && prev.ex === ex && prev.dw === dw && prev.st === st) {
-          skipped++; continue;
-        }
-        if (prev && now < (Number(prev.at) || 0) + 60) {
-          skipped++; continue;
-        }
-
-        const entry = {
-          n: nick,
-          xp: prev ? Math.min(Math.max(prev.xp, xp), prev.xp + 150) : Math.min(xp, 2000),
-          ex: prev ? Math.min(Math.max(prev.ex, ex), prev.ex + 3) : Math.min(ex, 40),
-          dw: prev ? Math.min(Math.max(prev.dw, dw), prev.dw + 2) : Math.min(dw, 20),
-          st,
-          at: now
-        };
+        const mine = ledger[boardId];
+        if (mine && mine.n === nick && mine.xp >= xp && mine.ex >= ex && mine.dw >= dw && mine.st === st) { skipped++; continue; }
 
         try {
           if (!token) token = await user.getIdToken();
-          const url = `${base}/leaderboards/${encodeURIComponent(boardId)}?updateMask.fieldPaths=${encodeURIComponent(uid)}`;
-          const res = await fetch(url, {
+          const url = `${base}/leaderboards/${encodeURIComponent(boardId)}`;
+          // the board, not this device, holds the current entry: another device may be ahead
+          const cur = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+          if (!cur.ok && cur.status !== 404) { failed++; continue; }
+          const f = cur.ok ? (((((await cur.json()).fields || {})[uid] || {}).mapValue || {}).fields || null) : null;
+          const prev = f && { n: f.n.stringValue, xp: Number(f.xp.integerValue), ex: Number(f.ex.integerValue), dw: Number(f.dw.integerValue), st: Number(f.st.integerValue), at: Number(f.at.integerValue) };
+
+          const want = prev ? { xp: Math.max(prev.xp, xp), ex: Math.max(prev.ex, ex), dw: Math.max(prev.dw, dw) } : { xp, ex, dw };
+          const entry = {
+            n: nick,
+            xp: Math.min(want.xp, prev ? prev.xp + 150 : 2000),
+            ex: Math.min(want.ex, prev ? prev.ex + 3 : 40),
+            dw: Math.min(want.dw, prev ? prev.dw + 2 : 20),
+            st,
+            at: now
+          };
+          const behind = entry.xp < want.xp || entry.ex < want.ex || entry.dw < want.dw;
+          if (prev && prev.n === nick && prev.xp === entry.xp && prev.ex === entry.ex && prev.dw === entry.dw && prev.st === st) {
+            ledger[boardId] = prev; jset(ledgerKey, ledger); skipped++; continue;
+          }
+          if (prev && now < prev.at + 60) { skipped++; again = true; continue; }
+
+          const res = await fetch(`${url}?updateMask.fieldPaths=${encodeURIComponent(uid)}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
             body: JSON.stringify({ fields: { [uid]: lbToFs(entry) } })
@@ -1146,16 +1153,18 @@
           if (res.ok) {
             ledger[boardId] = entry;
             synced++;
+            again = again || behind;
             try { localStorage.removeItem('icse:lb:cache:' + boardId); } catch { /* ignore */ }
-          }
-        } catch { /* offline: will retry on next exam/visit */ }
+          } else failed++;
+        } catch { failed++; /* offline: will retry on next exam/visit */ }
       }
 
       if (synced) {
         jset(ledgerKey, ledger);
         emit('account:lb-synced', { synced, uid });
       }
-      return { synced, skipped };
+      if (again) scheduleLbAutoSync(65000);
+      return { synced, skipped, failed };
     })().finally(() => { lbSyncing = null; });
     return lbSyncing;
   }

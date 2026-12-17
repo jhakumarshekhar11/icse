@@ -197,6 +197,7 @@
     renderAccount();
     if (!bootedSignedIn) {
       bootedSignedIn = true;
+      setTimeout(refreshMyDuels, 1500);
       if (pendingDuelCode) {
         const code = pendingDuelCode;
         pendingDuelCode = '';
@@ -235,18 +236,13 @@
 
   /* ---------- Local stats ---------- */
   function computeStreak(history) {
-    const days = [...new Set(history.map((a) => {
-      const d = new Date(toMs(a.at));
-      return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-    }))].sort().reverse();
-    if (!days.length) return 0;
-    let streak = 1;
-    for (let i = 1; i < days.length; i++) {
-      const prev = new Date(days[i - 1]), cur = new Date(days[i]);
-      if (Math.round((prev - cur) / 86400000) === 1) streak++;
-      else break;
-    }
-    return streak;
+    // whole calendar days, so sorting is numeric; a streak ends unless it reaches today or yesterday
+    const dayNo = (ms) => { const d = new Date(ms); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000; };
+    const days = [...new Set(history.map((a) => dayNo(toMs(a.at))))].sort((a, b) => b - a);
+    if (!days.length || dayNo(Date.now()) - days[0] > 1) return 0;
+    let n = 1;
+    while (n < days.length && days[n - 1] - days[n] === 1) n++;
+    return n;
   }
 
   function localStats(period) {
@@ -258,7 +254,7 @@
     const duels = since ? allDuels.filter((d) => toMs(d.at) >= since) : allDuels;
     const uid = root.Account && root.Account.uid ? root.Account.uid() : null;
     const wins = duels.filter((d) => d.status === 'done' && d.winnerUid && uid && d.winnerUid === uid).length;
-    const played = duels.filter((d) => d.status === 'done').length;
+    const played = duels.filter((d) => d.status === 'done' && uid && (d.cUid === uid || d.oUid === uid || d.winnerUid === uid)).length;
     const st = computeStreak(allHist);
     const xp = hist.length * 50 + wins * 30 + played * 15 + (period && period !== 'global' ? 0 : st * 10);
     return { hist, saved, duels, ex: hist.length, dw: wins, st, xp };
@@ -307,7 +303,7 @@
     } else {
       hl.innerHTML = stats.hist.slice(0, 8).map((a) => {
         const score = Number.isFinite(a.score) ? `${a.score}/${a.total || a.max || 80}` : 'No score';
-        const used = a.used ? fmtMin(a.used) : '';
+        const used = a.usedMs ? fmtMin(a.usedMs) : '';
         return `<div class="acc-row">
           <div class="acc-row-main">
             <span class="acc-row-title">${esc(a.title || paperTitle(a.rid))}</span>
@@ -317,7 +313,7 @@
         </div>`;
       }).join('');
 
-      stats.hist.slice(0, 30).forEach((a) => {
+      stats.hist.filter((a) => Number.isFinite(a.score)).slice(0, 30).forEach((a) => {
         const opt = document.createElement('option');
         opt.value = a.id;
         const sc = Number.isFinite(a.score) ? ` (${a.score}/${a.total || a.max || 80})` : '';
@@ -436,6 +432,7 @@
     if (!nick) return;
     if (!root.Account || !root.Account.syncLeaderboards) { toast('Account sync not ready yet.'); return; }
     const res = await root.Account.syncLeaderboards({ periods: [lbBoard] });
+    if (res && res.failed) { toast('Sync failed. Check your connection and try again.'); return; }
     if (res && res.synced > 0) {
       await loadLeaderboard(true);
       toast(`${BOARD_LABEL[lbBoard]} leaderboard synced!`);
@@ -541,7 +538,7 @@
       return `<div class="acc-row">
         <div class="acc-row-main">
           <span class="acc-row-title">${esc(paperTitle(x.rid))}</span>
-          <span class="acc-row-sub">${esc(x.cName)} scored <strong>${x.cScore}/${x.total}</strong> · ${x.mins} min${subName ? ' · ' + esc(subName) : ''}</span>
+          <span class="acc-row-sub">${esc(x.cName)} scored <strong>${esc(x.cScore)}/${esc(x.total)}</strong> · ${esc(x.mins)} min${subName ? ' · ' + esc(subName) : ''}</span>
         </div>
         ${mine
           ? `<button class="btn" type="button" data-open-duel="${esc(x.code)}">Your Duel</button>`
@@ -566,6 +563,33 @@
   $('lobbySubjectFilter').addEventListener('change', renderLobby);
   $('btnRefreshLobby').addEventListener('click', () => loadLobby(true));
 
+  // Put an open public duel back in the lobby after its lock is released or expires
+  async function restoreToLobby(code, d) {
+    if (!d.public || d.status === 'done') return;
+    try {
+      const lobby = await fetchLobby(true);
+      lobbyData = lobby;
+      if (lobby[code]) return;
+      await addToLobby(code, { rid: d.rid, sub: paperSubject(d.rid), mins: d.mins, total: d.total, cUid: d.cUid, cName: d.cName, cScore: d.cScore, at: d.at });
+    } catch { /* the creator's next visit retries */ }
+  }
+
+  // Picks up results and expired locks for your unfinished duels
+  async function refreshMyDuels() {
+    const me = root.Account && root.Account.uid ? root.Account.uid() : null;
+    const list = (LS.get(K.duels, []) || []).filter((d) => d.status !== 'done').slice(0, 5);
+    for (const item of list) {
+      try {
+        const d = await fetchDuel(item.code);
+        if (!d) continue;
+        rememberDuel(item.code, d);
+        const now = Math.floor(Date.now() / 1000);
+        const free = d.status === 'open' || (d.status === 'claimed' && now >= d.claimedAt + CLAIM_TTL_SEC);
+        if (free && d.cUid === me && now - d.at < LOBBY_TTL_SEC) await restoreToLobby(item.code, d);
+      } catch { /* offline */ }
+    }
+  }
+
   /* ---------- Async Paper Duels (Claim-Lock lifecycle) ---------- */
   function genCode() {
     const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -580,16 +604,23 @@
     if (!a) return;
     const total = a.total || a.max || 80;
     $('duelCreatorScore').max = total;
-    if (Number.isFinite(a.score)) $('duelCreatorScore').value = a.score;
+    $('duelCreatorScore').value = Number.isFinite(a.score) ? Math.round(a.score) : '';
   }
   $('duelAttemptSelect').addEventListener('change', syncAttemptFields);
 
   function rememberDuel(code, d) {
+    const me = root.Account && root.Account.uid ? root.Account.uid() : null;
+    const stored = (LS.get(K.duels, []) || []).some((x) => x.code === code);
+    // looking at someone else's duel must not add it to your list (or your XP); a released lock removes it
+    if (!me || (d.cUid !== me && d.oUid !== me)) {
+      if (stored) { LS.set(K.duels, LS.get(K.duels, []).filter((x) => x.code !== code)); root.dispatchEvent(new Event('icse:duels')); renderMyDuels(); }
+      return;
+    }
     const list = (LS.get(K.duels, []) || []).filter((x) => x.code !== code);
     const winnerUid = d.status === 'done'
-      ? (d.oScore > d.cScore || (d.oScore === d.cScore && d.oMs < d.cMs) ? d.oUid : d.cUid)
+      ? (d.oScore > d.cScore || (d.oScore === d.cScore && d.oMs > 0 && (!d.cMs || d.oMs < d.cMs)) ? d.oUid : d.cUid)
       : null;
-    list.unshift({ code, rid: d.rid, status: d.status, cName: d.cName, cScore: d.cScore, oName: d.oName || '', oScore: d.oScore || 0, total: d.total, winnerUid, at: d.at });
+    list.unshift({ code, rid: d.rid, status: d.status, cName: d.cName, cScore: d.cScore, oName: d.oName || '', oScore: d.oScore || 0, total: d.total, cUid: d.cUid, oUid: d.oUid || null, winnerUid, at: d.status === 'done' && d.claimedAt ? d.claimedAt : d.at });
     LS.set(K.duels, list.slice(0, 50));
     root.dispatchEvent(new Event('icse:duels'));
     renderMyDuels();
@@ -686,6 +717,7 @@
       if (!res.ok) { toast('Could not release lock.'); return; }
       activeDuel = Object.assign({}, d, { status: 'open', oUid: null, oName: '', claimedAt: 0 });
       rememberDuel(code, activeDuel);
+      await restoreToLobby(code, activeDuel);
       renderDuelFocus();
       toast('Lock released.');
     } catch (e) {
@@ -704,10 +736,10 @@
     const claimExpired = d.status === 'claimed' && now >= (Number(d.claimedAt) || 0) + CLAIM_TTL_SEC;
     const lockLeftMin = d.status === 'claimed' ? Math.max(0, Math.ceil(((Number(d.claimedAt) || 0) + CLAIM_TTL_SEC - now) / 60)) : 0;
     const done = d.status === 'done';
-    const cWin = done && (d.cScore > d.oScore || (d.cScore === d.oScore && d.cMs <= d.oMs));
+    const cWin = done && (d.cScore > d.oScore || (d.cScore === d.oScore && !(d.oMs > 0 && (!d.cMs || d.oMs < d.cMs))));
     const oWin = done && !cWin;
 
-    const matchingAttempts = (LS.get(K.hist, []) || []).filter((a) => a && a.rid === d.rid && Number.isFinite(a.score));
+    const matchingAttempts = (LS.get(K.hist, []) || []).filter((a) => a && a.rid === d.rid && Number.isFinite(a.score) && Number(a.sid || a.at) >= (Number(d.claimedAt) || 0) * 1000);
     const badgeCls = done ? 'done' : d.status === 'claimed' && !claimExpired ? 'claimed' : 'open';
     const badgeTxt = done ? 'Completed' : d.status === 'claimed' && !claimExpired ? `Locked (${lockLeftMin}m left)` : 'Open Challenge';
 
@@ -717,7 +749,7 @@
         <div>
           <span class="duel-badge ${badgeCls}">${badgeTxt}</span>
           <h3 style="margin-top:6px">${esc(paperTitle(d.rid))}</h3>
-          <p class="acc-muted">Code: <strong>${esc(code.toUpperCase())}</strong> · ${d.mins} min · Max ${d.total} marks</p>
+          <p class="acc-muted">Code: <strong>${esc(code.toUpperCase())}</strong> · ${esc(d.mins)} min · Max ${esc(d.total)} marks</p>
         </div>
         <button class="ib" id="closeDuelFocus" type="button" aria-label="Close">✕</button>
       </div>
@@ -725,28 +757,28 @@
         <div class="duel-side ${cWin ? 'win' : ''}">
           <span class="acc-muted">Challenger ${cWin ? '🏆 Winner' : ''}</span>
           <div style="font-weight:700;margin-top:2px">${esc(d.cName)}</div>
-          <div class="duel-score">${d.cScore}/${d.total}</div>
+          <div class="duel-score">${esc(d.cScore)}/${esc(d.total)}</div>
           <span class="acc-muted">Time: ${fmtMin(d.cMs)}</span>
         </div>
         <strong style="text-align:center;color:var(--muted)">VS</strong>
         <div class="duel-side ${oWin ? 'win' : ''}">
           <span class="acc-muted">Opponent ${oWin ? '🏆 Winner' : ''}</span>
           <div style="font-weight:700;margin-top:2px">${done || (d.status === 'claimed' && !claimExpired) ? esc(d.oName) : 'Waiting for challenger…'}</div>
-          <div class="duel-score">${done ? `${d.oScore}/${d.total}` : '—'}</div>
-          <span class="acc-muted">${done ? 'Time: ' + fmtMin(d.oMs) : d.status === 'claimed' && !claimExpired ? 'Locked in progress' : 'Beat ' + d.cScore + '/' + d.total}</span>
+          <div class="duel-score">${done ? `${esc(d.oScore)}/${esc(d.total)}` : '—'}</div>
+          <span class="acc-muted">${done ? 'Time: ' + fmtMin(d.oMs) : d.status === 'claimed' && !claimExpired ? 'Locked in progress' : 'Beat ' + esc(d.cScore) + '/' + esc(d.total)}</span>
         </div>
       </div>
       ${!done && !isCreator && (d.status === 'open' || claimExpired) ? `
         <div class="acc-share-acts">
           <button class="btn btn-primary" id="btnLockDuel" type="button">Accept &amp; Lock Duel (4h)</button>
         </div>
-      ` : !done && isClaimer ? `
+      ` : !done && isClaimer && !claimExpired ? `
         <div class="acc-share-acts">
           <a class="btn btn-primary" href="/?file=${encodeURIComponent(d.rid)}&exam=1">Take Timed Exam on This Paper</a>
-          ${matchingAttempts.length ? `<button class="btn" id="btnSubmitDuelScore" type="button">Submit My Score (${matchingAttempts[0].score}/${d.total})</button>` : ''}
+          ${matchingAttempts.length ? `<button class="btn" id="btnSubmitDuelScore" type="button">Submit My Score (${Math.round(matchingAttempts[0].score)}/${esc(d.total)})</button>` : ''}
           <button class="btn" id="btnReleaseLock" type="button">Release Lock</button>
         </div>
-        ${!matchingAttempts.length ? '<p class="acc-muted" style="margin-top:10px">Finish the timed exam and enter your score, then return here within 4 hours to submit your duel result.</p>' : ''}
+        ${!matchingAttempts.length ? '<p class="acc-muted" style="margin-top:10px">Only an exam you start after accepting counts. Finish it, enter your score, then return here within 4 hours to submit your duel result.</p>' : ''}
       ` : !done && isCreator ? `
         <div class="acc-share-acts">
           <button class="btn danger" id="btnDeleteDuel" type="button">Delete Duel</button>
@@ -841,7 +873,7 @@
     if (!uid || uid === d.cUid) return;
 
     const oScore = Math.max(0, Math.min(d.total, Math.round(Number(attempt.score) || 0)));
-    const oMs = Math.max(0, Math.round(Number(attempt.used) || 0));
+    const oMs = Math.max(0, Math.round(Number(attempt.usedMs) || 0));
 
     try {
       const headers = await authHeaders(true);
@@ -875,18 +907,18 @@
 
     const hist = LS.get(K.hist, []) || [];
     const attempt = hist.find((a) => a.id === $('duelAttemptSelect').value);
-    if (!attempt) { toast('Pick a completed timed exam first.'); return; }
+    if (!attempt || !Number.isFinite(attempt.score)) { toast('Pick a timed exam that has a score. Add scores in History.'); return; }
 
     const total = Math.max(10, Math.min(200, Math.round(Number(attempt.total || attempt.max) || 80)));
-    const cScore = Math.max(0, Math.min(total, Math.round(Number($('duelCreatorScore').value) || 0)));
+    const cScore = Math.max(0, Math.min(total, Math.round(attempt.score)));
     const isPublic = $('duelPublicCheck').checked;
     const now = Math.floor(Date.now() / 1000);
     const code = genCode();
-    const mins = Math.max(10, Math.min(300, Math.round((Number(attempt.writingMs) || 7200000) / 60000)));
+    const mins = Math.max(10, Math.min(300, Math.round((Number(attempt.allowedMs) || 7200000) / 60000)));
 
     const payload = {
       rid: attempt.rid, mins, total, status: 'open', public: isPublic,
-      cUid: uid, cName, cScore, cMs: Math.max(0, Math.round(Number(attempt.used) || 0)),
+      cUid: uid, cName, cScore, cMs: Math.max(0, Math.round(Number(attempt.usedMs) || 0)),
       oUid: null, oName: '', oScore: 0, oMs: 0, claimedAt: 0, at: now
     };
 
@@ -950,13 +982,7 @@
   }
 
   $('btnRefreshDuels').addEventListener('click', async () => {
-    const list = (LS.get(K.duels, []) || []).filter((d) => d.status !== 'done').slice(0, 5);
-    for (const item of list) {
-      try {
-        const fresh = await fetchDuel(item.code);
-        if (fresh) rememberDuel(item.code, fresh);
-      } catch { /* ignore */ }
-    }
+    await refreshMyDuels();
     toast('Active duels refreshed.');
   });
 

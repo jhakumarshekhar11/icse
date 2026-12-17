@@ -379,6 +379,7 @@
         dw: Number(v.dw) || 0, st: Number(v.st) || 0, at: Number(v.at) || 0
       }))
       .sort((a, b) => b.xp - a.xp || b.ex - a.ex)
+      .map((r, i) => Object.assign(r, { rank: i + 1 }))
       .filter((r) => !q || r.n.toLowerCase().includes(q) || r.uid.toLowerCase().includes(q));
 
     const tb = document.getElementById('arLbRows');
@@ -386,9 +387,9 @@
       tb.innerHTML = '<tr><td colspan="8" class="hint">No entries on this board yet.</td></tr>';
       return;
     }
-    tb.innerHTML = rows.slice(0, 150).map((r, i) => `
+    tb.innerHTML = rows.slice(0, 150).map((r) => `
       <tr>
-        <td class="ar-rank">#${i + 1}</td>
+        <td class="ar-rank">#${r.rank}</td>
         <td class="ar-name"><b>${esc(r.n)}</b></td>
         <td title="${esc(r.uid)}" class="ar-uid">${esc(r.uid.slice(0, 8))}…</td>
         <td class="ar-xp" data-l="XP"><b>${r.xp}</b></td>
@@ -425,8 +426,8 @@
       <div class="act">
         <i class="dot" style="--accent:${x.stale ? '#f87171' : '#fbbf24'}"></i>
         <div class="tx">
-          <b>${esc(x.code.toUpperCase())} · ${esc(x.cName)} (${x.cScore}/${x.total})</b>
-          <span>${esc(x.rid)} · ${x.mins}m · ${esc(fmtAgo(x.at))}${x.stale ? ' · STALE' : ''}</span>
+          <b>${esc(x.code.toUpperCase())} · ${esc(x.cName)} (${esc(x.cScore)}/${esc(x.total)})</b>
+          <span>${esc(x.rid)} · ${esc(x.mins)}m · ${esc(fmtAgo(x.at))}${x.stale ? ' · STALE' : ''}</span>
         </div>
         <button class="btn sm danger" type="button" data-rm-lobby="${esc(x.code)}">Remove</button>
       </div>`).join('');
@@ -434,7 +435,8 @@
     el.querySelectorAll('[data-rm-lobby]').forEach((b) => {
       b.addEventListener('click', async () => {
         const code = b.dataset.rmLobby;
-        if (await removeLobbyCodes([code])) {
+        if (!(await removeLobbyCodes([code]).catch(() => false))) { toast('Could not remove this entry.'); return; }
+        {
           delete state.lobby[code];
           renderLobby();
           renderKpis();
@@ -457,10 +459,10 @@
       const locked = d.status === 'claimed' && now < (Number(d.claimedAt) || 0) + CLAIM_TTL_SEC;
       const color = done ? '#4ade80' : locked ? '#60a5fa' : '#fbbf24';
       const stTxt = done
-        ? `${esc(d.cName)} ${d.cScore} vs ${esc(d.oName)} ${d.oScore} (${fmtMin(d.oMs)})`
+        ? `${esc(d.cName)} ${esc(d.cScore)} vs ${esc(d.oName)} ${esc(d.oScore)} (${fmtMin(d.oMs)})`
         : locked
           ? `Locked by ${esc(d.oName)} · ${Math.ceil(((Number(d.claimedAt) || 0) + CLAIM_TTL_SEC - now) / 60)}m left`
-          : `Open (${d.cScore}/${d.total}) · ${d.public ? 'Public' : 'Private'}`;
+          : `Open (${esc(d.cScore)}/${esc(d.total)}) · ${d.public ? 'Public' : 'Private'}`;
       return `
         <div class="act">
           <i class="dot" style="--accent:${color}"></i>
