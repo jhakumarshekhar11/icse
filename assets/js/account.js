@@ -21,9 +21,9 @@
 
   /* ---------- storage ---------- */
   const K = {
-    saved: 'icse:saved', hist: 'icse:exam:history', prog: 'icse:progress', page: 'icse:page:',
+    saved: 'icse:saved', hist: 'icse:exam:history', prog: 'icse:progress', page: 'icse:page:', duels: 'icse:duels:mine',
     theme: 'icse:theme', sort: 'icse:sort', view: 'icse:view', beep: 'icse:exam:beep',
-    hint: 'icse:acct', uid: 'icse:acct:uid', queue: 'icse:acct:queue'
+    nick: 'icse:nick', hint: 'icse:acct', uid: 'icse:acct:uid', queue: 'icse:acct:queue'
   };
   const LS = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -38,7 +38,7 @@
   const canon = (v) => JSON.stringify(v, (k, x) => (isObj(x) ? Object.keys(x).sort().reduce((o, key) => { o[key] = x[key]; return o; }, {}) : x));
   const eq = (a, b) => canon(a) === canon(b);
   const emit = (name, detail) => root.dispatchEvent(new CustomEvent(name, { detail }));
-  const DOMAINS = ['saved', 'history', 'progress', 'prefs'];
+  const DOMAINS = ['saved', 'history', 'progress', 'prefs', 'duels'];
   // Firestore rejects field names that start and end with "__" (the admin preview uses "__preview__"), and empty ones
   const okKey = (k) => typeof k === 'string' && k.length > 0 && k.length < 200 && !/^__.*__$/.test(k) && k.indexOf('/') < 0;
 
@@ -65,7 +65,10 @@
     const s = jget(K.sort, null); if (typeof s === 'string') prefs.sort = s;
     const vw = jget(K.view, null); if (vw === 'grid' || vw === 'list') prefs.view = vw;
     const b = LS.get(K.beep); if (b === '0' || b === '1') prefs.beep = b === '1';
-    return { saved, history, progress, prefs };
+    const nk = LS.get(K.nick); if (typeof nk === 'string' && /^[A-Za-z0-9_-]{3,20}$/.test(nk)) prefs.nick = nk;
+    const duels = {};
+    (jget(K.duels, []) || []).forEach((d) => { if (d && okKey(d.code) && d.rid) duels[d.code] = d; });
+    return { saved, history, progress, prefs, duels };
   }
 
   function writeLocal(target, cur) {
@@ -91,6 +94,12 @@
     if (tp.sort && tp.sort !== cp.sort) { jset(K.sort, tp.sort); if (App && App.applyPrefs) App.applyPrefs({ sort: tp.sort }); }
     if ((tp.view === 'grid' || tp.view === 'list') && tp.view !== cp.view) { jset(K.view, tp.view); if (App && App.applyPrefs) App.applyPrefs({ view: tp.view }); }
     if (typeof tp.beep === 'boolean' && tp.beep !== cp.beep) LS.set(K.beep, tp.beep ? '1' : '0');
+    if (typeof tp.nick === 'string' && /^[A-Za-z0-9_-]{3,20}$/.test(tp.nick) && tp.nick !== cp.nick) { LS.set(K.nick, tp.nick); emit('account:data', { nick: tp.nick }); }
+    if (!eq(cur.duels || {}, target.duels || {})) {
+      const list = Object.values(target.duels || {}).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 50);
+      jset(K.duels, list);
+      emit('account:data', { duels: true });
+    }
   }
 
   /* ---------- merge, diff, queue ---------- */
@@ -101,7 +110,8 @@
       saved: Object.assign({}, loc.saved, rem.saved),
       history: Object.assign({}, loc.history, rem.history),
       progress,
-      prefs: Object.assign({}, loc.prefs, rem.prefs)
+      prefs: Object.assign({}, loc.prefs, rem.prefs),
+      duels: Object.assign({}, loc.duels || {}, rem.duels || {})
     };
   }
   function trim(state) {
@@ -109,6 +119,8 @@
     state.progress = {}; prog.slice(0, OPT.maxProgress).forEach(([rid, v]) => { state.progress[rid] = v; });
     const hist = Object.values(state.history).sort((a, b) => (b.at || 0) - (a.at || 0));
     state.history = {}; hist.slice(0, OPT.maxHistory).forEach((a) => { state.history[a.id] = a; });
+    const dl = Object.values(state.duels || {}).sort((a, b) => (b.at || 0) - (a.at || 0));
+    state.duels = {}; dl.slice(0, 50).forEach((d) => { state.duels[d.code] = d; });
     return state;
   }
   function diff(from, to) {
@@ -145,7 +157,7 @@
 
   function remoteOf(snap) {
     const d = snap.exists() ? snap.data() : {};
-    return { saved: objOf(d.saved), history: objOf(d.history), progress: objOf(d.progress), prefs: objOf(d.prefs) };
+    return { saved: objOf(d.saved), history: objOf(d.history), progress: objOf(d.progress), prefs: objOf(d.prefs), duels: objOf(d.duels) };
   }
 
   // Bring this browser to the account's state (plus anything still waiting in the queue), and queue
@@ -176,6 +188,7 @@
       }
       emit('account:data', { progress: true });
       scheduleFlush(300);
+      scheduleLbAutoSync(2000);
       return;
     }
     if (snap.metadata.hasPendingWrites) return;
@@ -205,7 +218,8 @@
   const later = () => setTimeout(scan, 0);
   root.addEventListener('icse:saved', later);
   root.addEventListener('icse:pref', later);
-  root.addEventListener('exam:history', later);
+  root.addEventListener('exam:history', () => { later(); scheduleLbAutoSync(1500); });
+  root.addEventListener('icse:duels', () => { later(); scheduleLbAutoSync(1500); });
 
   function scheduleFlush(ms) {
     if (flushTimer || !user || !initialDone) return;
@@ -321,7 +335,7 @@
   }
 
   function wipeLocal() {
-    [K.saved, K.hist, K.prog, K.hint, K.uid, K.queue].forEach(LS.del);
+    [K.saved, K.hist, K.prog, K.duels, K.nick, K.hint, K.uid, K.queue].forEach(LS.del);
     try {
       const gone = [];
       for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); if (key && key.indexOf(K.page) === 0) gone.push(key); }
@@ -1017,12 +1031,157 @@
     try { if (oneTapShown && root.google && root.google.accounts) root.google.accounts.id.cancel(); } catch (e) { /* ignore */ }
   }
 
+
+  /* ---------- UID-bound automatic Leaderboard sync ---------- */
+  // Auto-syncs Daily, Weekly, Monthly, and All-Time boards for the signed-in uid whenever
+  // timed exam history, completed duels, or nickname changes. Skips unchanged/zero boards (0 writes).
+  let lbSyncTimer = 0, lbSyncing = null;
+  const LB_NICK_RE = /^[A-Za-z0-9_-]{3,20}$/;
+  const lbPad2 = (n) => String(n).padStart(2, '0');
+  const lbToMs = (ts) => { const n = Number(ts) || 0; return n > 0 && n < 1e12 ? n * 1000 : n; };
+  function lbBoardId(period) {
+    const d = new Date();
+    if (period === 'daily') return `d-${d.getFullYear()}-${lbPad2(d.getMonth() + 1)}-${lbPad2(d.getDate())}`;
+    if (period === 'weekly') {
+      const utc = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+      const day = utc.getUTCDay() || 7;
+      utc.setUTCDate(utc.getUTCDate() + 4 - day);
+      const ys = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+      const wk = Math.ceil((((utc - ys) / 86400000) + 1) / 7);
+      return `w-${utc.getUTCFullYear()}-W${lbPad2(wk)}`;
+    }
+    if (period === 'monthly') return `m-${d.getFullYear()}-${lbPad2(d.getMonth() + 1)}`;
+    return 'global';
+  }
+  function lbStartMs(period) {
+    const now = new Date();
+    if (period === 'daily') return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    if (period === 'weekly') {
+      const day = now.getDay() || 7;
+      return new Date(now.getFullYear(), now.getMonth(), now.getDate() - (day - 1)).getTime();
+    }
+    if (period === 'monthly') return new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    return 0;
+  }
+  function lbStreak(hist) {
+    const days = [...new Set(hist.map((a) => {
+      const d = new Date(lbToMs(a.at));
+      return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+    }))].sort().reverse();
+    if (!days.length) return 0;
+    let s = 1;
+    for (let i = 1; i < days.length; i++) {
+      if (Math.round((new Date(days[i - 1]) - new Date(days[i])) / 86400000) === 1) s++;
+      else break;
+    }
+    return s;
+  }
+  function lbToFs(v) {
+    if (typeof v === 'number') return { integerValue: String(Math.round(v)) };
+    if (typeof v === 'string') return { stringValue: v };
+    const fields = {};
+    Object.entries(v).forEach(([k, val]) => { fields[k] = lbToFs(val); });
+    return { mapValue: { fields } };
+  }
+  function scheduleLbAutoSync(ms) {
+    clearTimeout(lbSyncTimer);
+    lbSyncTimer = setTimeout(() => { lbSyncTimer = 0; syncLeaderboards({ auto: true }); }, ms == null ? 1500 : ms);
+  }
+  async function syncLeaderboards(opts) {
+    if (lbSyncing) return lbSyncing;
+    if (!user || needsVerify(user) || !FBCFG.projectId) return { synced: 0, skipped: 4 };
+    const nick = LS.get(K.nick) || '';
+    if (!LB_NICK_RE.test(nick)) return { synced: 0, skipped: 4, reason: 'no-nick' };
+
+    lbSyncing = (async () => {
+      const uid = user.uid;
+      const allHist = (jget(K.hist, []) || []).filter((a) => a && a.rid);
+      const allDuels = (jget(K.duels, []) || []).filter((d) => d && d.code);
+      const st = Math.max(0, Math.min(lbStreak(allHist), 3650));
+      const ledgerKey = 'icse:lb:synced:' + uid;
+      const ledger = objOf(jget(ledgerKey, {}));
+      const now = Math.floor(Date.now() / 1000);
+      const periods = (opts && opts.periods) || ['daily', 'weekly', 'monthly', 'global'];
+      const base = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FBCFG.projectId)}/databases/(default)/documents`;
+      let token = null;
+      let synced = 0, skipped = 0;
+
+      for (const period of periods) {
+        const boardId = lbBoardId(period);
+        const since = lbStartMs(period);
+        const hist = since ? allHist.filter((a) => lbToMs(a.at) >= since) : allHist;
+        const duels = since ? allDuels.filter((d) => lbToMs(d.at) >= since) : allDuels;
+        const ex = hist.length;
+        const dw = duels.filter((d) => d.status === 'done' && d.winnerUid === uid).length;
+        const played = duels.filter((d) => d.status === 'done').length;
+        const xp = ex * 50 + dw * 30 + played * 15 + (period === 'global' ? st * 10 : 0);
+
+        if (xp <= 0 && ex <= 0 && dw <= 0) { skipped++; continue; }
+
+        const prev = ledger[boardId] || null;
+        if (prev && prev.n === nick && prev.xp === xp && prev.ex === ex && prev.dw === dw && prev.st === st) {
+          skipped++; continue;
+        }
+        if (prev && now < (Number(prev.at) || 0) + 60) {
+          skipped++; continue;
+        }
+
+        const entry = {
+          n: nick,
+          xp: prev ? Math.min(Math.max(prev.xp, xp), prev.xp + 150) : Math.min(xp, 2000),
+          ex: prev ? Math.min(Math.max(prev.ex, ex), prev.ex + 3) : Math.min(ex, 40),
+          dw: prev ? Math.min(Math.max(prev.dw, dw), prev.dw + 2) : Math.min(dw, 20),
+          st,
+          at: now
+        };
+
+        try {
+          if (!token) token = await user.getIdToken();
+          const url = `${base}/leaderboards/${encodeURIComponent(boardId)}?updateMask.fieldPaths=${encodeURIComponent(uid)}`;
+          const res = await fetch(url, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ fields: { [uid]: lbToFs(entry) } })
+          });
+          if (res.ok) {
+            ledger[boardId] = entry;
+            synced++;
+            try { localStorage.removeItem('icse:lb:cache:' + boardId); } catch { /* ignore */ }
+          }
+        } catch { /* offline: will retry on next exam/visit */ }
+      }
+
+      if (synced) {
+        jset(ledgerKey, ledger);
+        emit('account:lb-synced', { synced, uid });
+      }
+      return { synced, skipped };
+    })().finally(() => { lbSyncing = null; });
+    return lbSyncing;
+  }
+
   /* ---------- public API ---------- */
   root.Account = {
     open: openDialog,
     openSettings,
     logout,
     user: publicUser,
+    uid: () => (user ? user.uid : LS.get(K.uid)),
+    nick: () => LS.get(K.nick) || '',
+    setNick: (v) => {
+      const n = String(v || '').trim();
+      if (!/^[A-Za-z0-9_-]{3,20}$/.test(n)) return false;
+      LS.set(K.nick, n);
+      emit('icse:pref', { nick: n });
+      emit('account:data', { nick: n });
+      scheduleLbAutoSync(200);
+      return true;
+    },
+    syncLeaderboards,
+    getToken: async () => {
+      if (!user) await init().catch(() => {});
+      return user ? user.getIdToken() : null;
+    },
     signedIn,
     isAdmin: () => adminFlag,
     recent,
