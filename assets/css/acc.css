@@ -718,3 +718,80 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
+
+/* ---------- Phones ---------- */
+/* let long titles and emails shrink instead of widening the page */
+.acc-main > *, #hubContent, .acc-panel > *, .acc-card { min-width: 0; }
+.acc-profile-l > div:last-child { min-width: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 860px) {
+  .acc-grid-2, .acc-podium, .duel-vs { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 640px) {
+  .acc-main { padding-top: 16px; gap: 14px; }
+  .acc-panel { gap: 14px; }
+  .acc-head { margin-bottom: 14px; }
+  .acc-card, .acc-profile { padding: 16px; }
+  .acc-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+  .acc-tab { justify-content: center; gap: 6px; min-height: 44px; padding: 0 4px; font-size: 0.84rem; }
+
+  .acc-main .btn { min-height: 44px; }
+  .acc-main .ib { width: 44px; height: 44px; }
+  .acc-link, .acc-link-btn { padding: 10px 0; }
+  .acc-main input:not([type="checkbox"]), .acc-main select, .acc-modal input { min-height: 46px; font-size: 16px; } /* 16px stops iOS zoom on focus */
+
+  .acc-profile-acts, .acc-profile-acts .btn, .acc-share-acts .btn { flex: 1 1 auto; }
+  .acc-profile-acts { width: 100%; }
+  .acc-nick-row input { flex-basis: 100%; }
+  .acc-nick-row .btn { flex: 1 1 auto; }
+  .acc-share-acts .btn { justify-content: center; text-align: center; white-space: normal; }
+
+  .acc-row { flex-direction: column; align-items: stretch; gap: 10px; }
+  .acc-row-title { white-space: normal; overflow-wrap: anywhere; }
+  .acc-row > .btn { width: 100%; }
+
+  .acc-lobby-ctrls { width: 100%; }
+  .acc-lobby-ctrls select { flex: 1; min-width: 0; }
+  .acc-join-row input { min-width: 0; }
+  .acc-duel-focus .acc-card-h { flex-wrap: nowrap; align-items: flex-start; }
+  .acc-duel-focus .acc-card-h > div { min-width: 0; }
+  .duel-vs { gap: 8px; }
+  .duel-vs > :nth-child(2):not(.duel-side) { text-align: center; }
+
+  .acc-toolbar { padding: 10px; }
+  .acc-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; border-radius: 14px; }
+  .seg-btn { min-height: 40px; padding: 0 2px; border-radius: 10px; }
+  .acc-toolbar-r { width: 100%; }
+  .acc-toolbar-r #btnSyncLb { flex: 1; }
+  .pod-card { padding: 12px 14px; gap: 2px; }
+
+  /* leaderboard: all six values fit, no sideways scrolling */
+  .acc-table, .acc-table tbody { display: block; }
+  .acc-table thead { display: none; }
+  .acc-table tr { display: grid; grid-template-columns: 2.4em auto auto minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 6px; border-bottom: 1px solid var(--line); }
+  .acc-table tr:last-child { border-bottom: 0; }
+  .acc-table tr.me { background: var(--glass-hi); border-radius: 10px; }
+  .acc-table td { padding: 0; border: 0; font-size: 0.82rem; color: var(--muted); }
+  .acc-table tr.me td { background: none; }
+  .acc-table td:nth-child(1) { grid-area: 1 / 1; }
+  .acc-table td:nth-child(2) { grid-area: 1 / 2 / 2 / 5; font-size: 0.95rem; color: var(--text); overflow-wrap: anywhere; }
+  .acc-table td:nth-child(3) { grid-area: 1 / 5; font-size: 0.95rem; font-weight: 700; color: var(--strong); text-align: right; }
+  .acc-table td:nth-child(3)::after { content: " XP"; font-weight: 500; }
+  .acc-table td:nth-child(4) { grid-area: 2 / 2; }
+  .acc-table td:nth-child(4)::after { content: " exams"; }
+  .acc-table td:nth-child(5) { grid-area: 2 / 3; }
+  .acc-table td:nth-child(5)::after { content: " wins"; }
+  .acc-table td:nth-child(6) { grid-area: 2 / 4; }
+  .acc-table td:nth-child(6)::after { content: " streak"; }
+  .acc-table td[colspan] { grid-column: 1 / -1; grid-row: 1; }
+  .acc-table td[colspan]::after { content: none; }
+}
+
+@media (max-width: 640px) {
+  .acc-table tr { grid-template-columns: 1.8em auto auto minmax(0, 1fr) auto; column-gap: 8px; }
+  .acc-table td:nth-child(n+3) { white-space: nowrap; }
+  .acc-profile-l { gap: 12px; }
+  .acc-avatar-lg { width: 48px; height: 48px; }
+  .acc-profile-l h2 { font-size: 1.1rem; }
+}

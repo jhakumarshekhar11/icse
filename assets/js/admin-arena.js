@@ -136,12 +136,12 @@
     if (state.mounted) return;
     state.mounted = true;
     host.innerHTML = `
-      <div class="lib-stats glass" style="margin-bottom:16px">
+      <div class="lib-stats glass ar-stats">
         <div class="lib-stat"><span class="lb">Ranked (All-Time)</span><b id="arRankedAll">–</b></div>
         <div class="lib-stat"><span class="lb">Active Today</span><b id="arRankedDay">–</b></div>
         <div class="lib-stat"><span class="lb">Open Lobby</span><b id="arLobbyCnt">–</b></div>
         <div class="lib-stat"><span class="lb">Recent Duels (30)</span><b id="arDuelCnt">–</b></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-left:auto">
+        <div class="ar-acts">
           <button class="btn" id="arPruneBtn" type="button" hidden>Prune stale lobby</button>
           <button class="btn btn-primary" id="arRefreshBtn" type="button">Refresh Arena</button>
         </div>
@@ -157,18 +157,18 @@
 
       <div id="arContent">
         <div class="glass tax-card" style="margin-bottom:16px">
-          <div class="tax-head" style="flex-wrap:wrap;gap:10px">
+          <div class="tax-head ar-lb-head">
             <h2>Leaderboards <span class="hint" id="arBoardId" style="font-weight:400;margin-left:6px"></span></h2>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <div class="ar-ctrls">
               <button class="btn sm" data-ar-period="daily" type="button">Daily</button>
               <button class="btn sm" data-ar-period="weekly" type="button">Weekly</button>
               <button class="btn sm" data-ar-period="monthly" type="button">Monthly</button>
               <button class="btn sm" data-ar-period="global" type="button">All-Time</button>
-              <input id="arLbSearch" type="search" placeholder="Filter nickname or uid…" style="padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:.85rem">
+              <input id="arLbSearch" type="search" placeholder="Filter nickname or uid…" aria-label="Filter leaderboard">
             </div>
           </div>
           <div class="tbl-wrap" style="margin-top:10px">
-            <table class="tbl">
+            <table class="tbl ar-lb">
               <thead><tr><th>#</th><th>Nickname</th><th>UID</th><th>XP</th><th>Exams</th><th>Duel Wins</th><th>Streak</th><th>Updated</th></tr></thead>
               <tbody id="arLbRows"><tr><td colspan="8" class="hint">Click Refresh to load…</td></tr></tbody>
             </table>
@@ -186,8 +186,8 @@
           <div class="glass tax-card">
             <div class="tax-head">
               <h2>Recent Duels <span class="n" id="arDuelsBadge">0</span></h2>
-              <form id="arLookupForm" style="display:flex;gap:6px">
-                <input id="arCodeIn" type="text" maxlength="10" placeholder="Code…" style="width:92px;padding:4px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:.82rem">
+              <form id="arLookupForm" class="ar-lookup">
+                <input id="arCodeIn" type="text" maxlength="10" placeholder="Code…" aria-label="Duel code" autocapitalize="off">
                 <button class="btn sm" type="submit">Inspect</button>
               </form>
             </div>
@@ -388,14 +388,14 @@
     }
     tb.innerHTML = rows.slice(0, 150).map((r, i) => `
       <tr>
-        <td>#${i + 1}</td>
-        <td><b>${esc(r.n)}</b></td>
-        <td title="${esc(r.uid)}" style="font-family:monospace;font-size:.8rem;opacity:.75">${esc(r.uid.slice(0, 8))}…</td>
-        <td><b>${r.xp}</b></td>
-        <td>${r.ex}</td>
-        <td>${r.dw}</td>
-        <td>${r.st}d</td>
-        <td>${esc(fmtAgo(r.at))}</td>
+        <td class="ar-rank">#${i + 1}</td>
+        <td class="ar-name"><b>${esc(r.n)}</b></td>
+        <td title="${esc(r.uid)}" class="ar-uid">${esc(r.uid.slice(0, 8))}…</td>
+        <td class="ar-xp" data-l="XP"><b>${r.xp}</b></td>
+        <td data-l="Exams">${r.ex}</td>
+        <td data-l="Wins">${r.dw}</td>
+        <td data-l="Streak">${r.st}d</td>
+        <td class="ar-when">${esc(fmtAgo(r.at))}</td>
       </tr>`).join('');
   }
 
@@ -478,6 +478,8 @@
   root.addEventListener('adm:tab', (e) => {
     if (e.detail !== 'arena') return;
     mount();
+    const tab = document.querySelector('.tabs [data-tab="arena"]');
+    if (tab) requestAnimationFrame(() => tab.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
     if (!loadedOnce) {
       loadedOnce = true;
       loadAll();
