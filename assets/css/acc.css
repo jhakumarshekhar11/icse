@@ -1,4 +1,4 @@
-/* Student Hub (acc/index.html) — Account, Leaderboard & Async Paper Duels */
+/* Student Hub (acc/index.html) — Account, Leaderboards & Async Paper Duels */
 
 .acc-main {
   position: relative;
@@ -10,12 +10,70 @@
   gap: 20px;
 }
 
+/* ---------- Signed-in-only Guest Gate ---------- */
+.acc-gate {
+  max-width: 600px;
+  margin: 28px auto;
+  padding: 32px 28px;
+  border-radius: var(--r-lg);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.acc-gate-ic {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--glass-hi);
+  border: 1px solid var(--line-hi);
+  display: grid;
+  place-items: center;
+  font-size: 1.3rem;
+}
+
+.acc-gate h1 {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  letter-spacing: -0.02em;
+}
+
+.acc-gate-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+
+.acc-gate-list li::before {
+  content: "✓ ";
+  color: var(--strong);
+  font-weight: 700;
+}
+
+.acc-gate-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+/* ---------- Hub Header & Tabs ---------- */
 .acc-head {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
+  margin-bottom: 18px;
 }
 
 .acc-head h1 {
@@ -68,7 +126,7 @@
   gap: 18px;
 }
 
-/* ---------- Profile Hero ---------- */
+/* ---------- Profile Hero & Nickname ---------- */
 .acc-profile {
   padding: 22px 24px;
   border-radius: var(--r-lg);
@@ -144,6 +202,25 @@
   gap: 10px;
 }
 
+.acc-nick-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.acc-nick-row input {
+  flex: 1;
+  min-width: 190px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+}
+
 /* ---------- KPI Row ---------- */
 .acc-kpis {
   display: grid;
@@ -193,6 +270,7 @@
 
 .acc-card-h {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -277,6 +355,7 @@
 
 .acc-seg {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 4px;
   background: var(--glass);
   padding: 3px;
@@ -396,7 +475,23 @@
   border-bottom: 0;
 }
 
-/* ---------- Duels ---------- */
+/* ---------- Duels & Stranger Lobby ---------- */
+.acc-lobby-ctrls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.acc-lobby-ctrls select {
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+}
+
 .acc-form {
   display: flex;
   flex-direction: column;
@@ -418,7 +513,8 @@
   color: var(--muted);
 }
 
-.acc-form input,
+.acc-form input[type="text"],
+.acc-form input[type="number"],
 .acc-form select {
   width: 100%;
   padding: 10px 12px;
@@ -428,6 +524,21 @@
   color: var(--text);
   font: inherit;
   font-size: 0.92rem;
+}
+
+.acc-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 0.86rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.acc-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--strong);
 }
 
 .acc-join-row {
@@ -536,6 +647,11 @@
 .duel-badge.open {
   color: #fbbf24;
   border-color: rgba(251, 191, 36, 0.45);
+}
+
+.duel-badge.claimed {
+  color: #60a5fa;
+  border-color: rgba(96, 165, 250, 0.45);
 }
 
 .duel-badge.done {

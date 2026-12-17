@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <script src="/assets/js/theme-boot.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Account, Leaderboard &amp; Duels | ICSE Class 10 Resources</title>
-  <meta name="description" content="Manage your ICSE Resources account, track Study XP on the leaderboard, and challenge friends to async timed paper duels.">
+  <title>Student Hub — Account, Leaderboards &amp; Duels | ICSE Class 10 Resources</title>
+  <meta name="description" content="Manage your ICSE Resources account, pick a study nickname, compete on Daily/Weekly/Monthly/All-Time leaderboards, and challenge friends or strangers to async paper duels.">
   <meta name="robots" content="noindex, follow">
   <link rel="canonical" href="https://icse.shekharjha.tech/acc/">
   <meta name="theme-color" content="#000000">
@@ -29,6 +29,7 @@
   <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
 </svg>
 
 <div class="page">
@@ -46,199 +47,255 @@
   </header>
 
   <main class="wrap acc-main">
-    <section class="acc-head">
-      <div>
-        <h1>Student Hub</h1>
-        <p class="acc-sub">Your synced account, Study XP leaderboard, and async timed paper duels.</p>
-      </div>
-      <div class="acc-tabs glass" role="tablist" aria-label="Student Hub sections">
-        <button class="acc-tab on" id="tabAccount" role="tab" aria-selected="true" aria-controls="panelAccount" data-tab="account" type="button">
-          <svg class="ic"><use href="#i-user"/></svg><span>Account</span>
-        </button>
-        <button class="acc-tab" id="tabLeaderboard" role="tab" aria-selected="false" aria-controls="panelLeaderboard" data-tab="leaderboard" type="button">
-          <svg class="ic"><use href="#i-trophy"/></svg><span>Leaderboard</span>
-        </button>
-        <button class="acc-tab" id="tabDuels" role="tab" aria-selected="false" aria-controls="panelDuels" data-tab="duels" type="button">
-          <svg class="ic"><use href="#i-swords"/></svg><span>Duels</span>
-        </button>
+    <!-- Signed-in-only gate for guests (0 Firestore reads until signed in) -->
+    <section class="acc-gate glass" id="guestGate">
+      <div class="acc-gate-ic" aria-hidden="true"><svg class="ic"><use href="#i-lock"/></svg></div>
+      <h1>Sign in to enter the Student Hub</h1>
+      <p class="acc-sub">Leaderboards, async paper duels (with friends or strangers), and synced exam stats are exclusively for signed-in students.</p>
+      <ul class="acc-gate-list">
+        <li>Pick a private <strong>study nickname</strong> so your real name stays hidden from strangers</li>
+        <li>Compete on <strong>Daily, Weekly, Monthly, and All-Time</strong> Study XP leaderboards</li>
+        <li>Create friend challenge links or <strong>Claim &amp; Lock</strong> open stranger duels</li>
+      </ul>
+      <div class="acc-gate-acts">
+        <button class="btn btn-primary" id="btnGateSignUp" type="button">Create free account</button>
+        <button class="btn" id="btnGateLogIn" type="button">I already have an account</button>
       </div>
     </section>
 
-    <!-- ==================== ACCOUNT TAB ==================== -->
-    <section class="acc-panel" id="panelAccount" role="tabpanel" aria-labelledby="tabAccount">
-      <div class="acc-profile glass" id="profileCard">
-        <div class="acc-profile-l" id="profileInfo">
-          <div class="acc-avatar-lg" id="profileAvatar">?</div>
-          <div>
-            <h2 id="profileName">Guest Student</h2>
-            <p class="acc-muted" id="profileEmail">Sign in to sync exam history, join the leaderboard, and duel friends.</p>
-            <span class="acc-status" id="profileStatus">Not signed in</span>
+    <!-- Signed-in Hub content -->
+    <div id="hubContent" hidden>
+      <section class="acc-head">
+        <div>
+          <h1>Student Hub</h1>
+          <p class="acc-sub">Your synced account, Daily/Weekly/Monthly leaderboards, and async paper duels.</p>
+        </div>
+        <div class="acc-tabs glass" role="tablist" aria-label="Student Hub sections">
+          <button class="acc-tab on" id="tabAccount" role="tab" aria-selected="true" aria-controls="panelAccount" data-tab="account" type="button">
+            <svg class="ic"><use href="#i-user"/></svg><span>Account</span>
+          </button>
+          <button class="acc-tab" id="tabLeaderboard" role="tab" aria-selected="false" aria-controls="panelLeaderboard" data-tab="leaderboard" type="button">
+            <svg class="ic"><use href="#i-trophy"/></svg><span>Leaderboard</span>
+          </button>
+          <button class="acc-tab" id="tabDuels" role="tab" aria-selected="false" aria-controls="panelDuels" data-tab="duels" type="button">
+            <svg class="ic"><use href="#i-swords"/></svg><span>Duels</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== ACCOUNT TAB ==================== -->
+      <section class="acc-panel" id="panelAccount" role="tabpanel" aria-labelledby="tabAccount">
+        <div class="acc-profile glass" id="profileCard">
+          <div class="acc-profile-l" id="profileInfo">
+            <div class="acc-avatar-lg" id="profileAvatar">?</div>
+            <div>
+              <h2 id="profileName">Student</h2>
+              <p class="acc-muted" id="profileEmail"></p>
+              <span class="acc-status" id="profileStatus">Connected</span>
+            </div>
+          </div>
+          <div class="acc-profile-acts" id="profileActs">
+            <button class="btn" id="btnAcctSettings" type="button">Account settings</button>
+            <button class="btn" id="btnSignOut" type="button">Sign out</button>
           </div>
         </div>
-        <div class="acc-profile-acts" id="profileActs">
-          <button class="btn btn-primary" id="btnSignIn" type="button">Log in / Sign up</button>
-          <button class="btn" id="btnAcctSettings" type="button" hidden>Account settings</button>
-          <button class="btn" id="btnSignOut" type="button" hidden>Sign out</button>
-        </div>
-      </div>
 
-      <div class="acc-kpis">
-        <div class="acc-kpi glass">
-          <span class="kpi-lbl">Study XP</span>
-          <strong class="kpi-val" id="kpiXp">0</strong>
-          <span class="kpi-hint">Exams + duels + streak</span>
+        <!-- Public Nickname Picker -->
+        <div class="acc-card glass acc-nick-card">
+          <div class="acc-card-h">
+            <div>
+              <h3>Public Study Nickname</h3>
+              <p class="acc-muted">Shown on Leaderboards and Duels instead of your real name or email (3–20 letters, numbers, <code>_</code> or <code>-</code>).</p>
+            </div>
+          </div>
+          <form class="acc-nick-row" id="nickForm">
+            <input id="nickInput" type="text" minlength="3" maxlength="20" pattern="[A-Za-z0-9_-]{3,20}" placeholder="e.g. Centum_2027" autocomplete="off" spellcheck="false" required>
+            <button class="btn" id="btnSuggestNick" type="button">Suggest</button>
+            <button class="btn btn-primary" type="submit">Save nickname</button>
+          </form>
         </div>
-        <div class="acc-kpi glass">
-          <span class="kpi-lbl">Timed Exams</span>
-          <strong class="kpi-val" id="kpiExams">0</strong>
-          <span class="kpi-hint">Completed papers</span>
-        </div>
-        <div class="acc-kpi glass">
-          <span class="kpi-lbl">Duel Wins</span>
-          <strong class="kpi-val" id="kpiWins">0</strong>
-          <span class="kpi-hint">Async 1v1 victories</span>
-        </div>
-        <div class="acc-kpi glass">
-          <span class="kpi-lbl">Saved Papers</span>
-          <strong class="kpi-val" id="kpiSaved">0</strong>
-          <span class="kpi-hint">Bookmarked for later</span>
-        </div>
-      </div>
 
-      <div class="acc-grid-2">
+        <div class="acc-kpis">
+          <div class="acc-kpi glass">
+            <span class="kpi-lbl">Study XP</span>
+            <strong class="kpi-val" id="kpiXp">0</strong>
+            <span class="kpi-hint">Exams + duels + streak</span>
+          </div>
+          <div class="acc-kpi glass">
+            <span class="kpi-lbl">Timed Exams</span>
+            <strong class="kpi-val" id="kpiExams">0</strong>
+            <span class="kpi-hint">Completed papers</span>
+          </div>
+          <div class="acc-kpi glass">
+            <span class="kpi-lbl">Duel Wins</span>
+            <strong class="kpi-val" id="kpiWins">0</strong>
+            <span class="kpi-hint">Async 1v1 victories</span>
+          </div>
+          <div class="acc-kpi glass">
+            <span class="kpi-lbl">Saved Papers</span>
+            <strong class="kpi-val" id="kpiSaved">0</strong>
+            <span class="kpi-hint">Bookmarked for later</span>
+          </div>
+        </div>
+
+        <div class="acc-grid-2">
+          <div class="acc-card glass">
+            <div class="acc-card-h">
+              <h3>Recent Timed Exams</h3>
+              <a class="acc-link" href="/">Start new exam &rarr;</a>
+            </div>
+            <div class="acc-list" id="examHistoryList">
+              <p class="acc-empty">No completed timed exams yet. Finish any timed paper to track scores and challenge friends or strangers.</p>
+            </div>
+          </div>
+
+          <div class="acc-card glass">
+            <div class="acc-card-h">
+              <h3>Saved Papers</h3>
+              <a class="acc-link" href="/">Browse library &rarr;</a>
+            </div>
+            <div class="acc-list" id="savedList">
+              <p class="acc-empty">No bookmarked papers yet.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== LEADERBOARD TAB ==================== -->
+      <section class="acc-panel" id="panelLeaderboard" role="tabpanel" aria-labelledby="tabLeaderboard" hidden>
+        <div class="acc-toolbar glass">
+          <div class="acc-seg" role="group" aria-label="Leaderboard period">
+            <button class="seg-btn on" data-board="daily" type="button">Daily</button>
+            <button class="seg-btn" data-board="weekly" type="button">Weekly</button>
+            <button class="seg-btn" data-board="monthly" type="button">Monthly</button>
+            <button class="seg-btn" data-board="global" type="button">All-Time</button>
+          </div>
+          <div class="acc-seg" role="group" aria-label="Sort leaderboard">
+            <button class="seg-btn on" data-sort="xp" type="button">XP</button>
+            <button class="seg-btn" data-sort="ex" type="button">Exams</button>
+            <button class="seg-btn" data-sort="dw" type="button">Duel Wins</button>
+            <button class="seg-btn" data-sort="st" type="button">Streak</button>
+          </div>
+          <div class="acc-toolbar-r">
+            <button class="btn" id="btnSyncLb" type="button">Sync to Daily</button>
+            <button class="ib" id="btnRefreshLb" type="button" aria-label="Refresh leaderboard" title="Refresh leaderboard"><svg class="ic"><use href="#i-refresh"/></svg></button>
+          </div>
+        </div>
+
+        <p class="acc-note" id="lbMeta">Daily board · Study XP = 50/exam + 30/duel win + 15/duel played. Cached 5 min.</p>
+
+        <div class="acc-podium" id="lbPodium"></div>
+
+        <div class="acc-card glass">
+          <div class="acc-table-wrap">
+            <table class="acc-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Nickname</th>
+                  <th>XP</th>
+                  <th>Exams</th>
+                  <th>Duel Wins</th>
+                  <th>Streak</th>
+                </tr>
+              </thead>
+              <tbody id="lbBody">
+                <tr><td colspan="6" class="acc-empty">Loading leaderboard…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== DUELS TAB ==================== -->
+      <section class="acc-panel" id="panelDuels" role="tabpanel" aria-labelledby="tabDuels" hidden>
+        <!-- Focused duel (opened via link, code, or lobby) -->
+        <div class="acc-card glass acc-duel-focus" id="duelFocus" hidden></div>
+
+        <!-- Stranger Duel Open Lobby (1-doc read, Claim-Lock 4h) -->
         <div class="acc-card glass">
           <div class="acc-card-h">
-            <h3>Recent Timed Exams</h3>
-            <a class="acc-link" href="/">Start new exam &rarr;</a>
-          </div>
-          <div class="acc-list" id="examHistoryList">
-            <p class="acc-empty">No completed timed exams yet. Finish any timed paper to track scores and challenge friends.</p>
-          </div>
-        </div>
-
-        <div class="acc-card glass">
-          <div class="acc-card-h">
-            <h3>Saved Papers</h3>
-            <a class="acc-link" href="/">Browse library &rarr;</a>
-          </div>
-          <div class="acc-list" id="savedList">
-            <p class="acc-empty">No bookmarked papers yet.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ==================== LEADERBOARD TAB ==================== -->
-    <section class="acc-panel" id="panelLeaderboard" role="tabpanel" aria-labelledby="tabLeaderboard" hidden>
-      <div class="acc-toolbar glass">
-        <div class="acc-seg" role="group" aria-label="Leaderboard period">
-          <button class="seg-btn on" data-board="daily" type="button">Daily</button>
-          <button class="seg-btn" data-board="weekly" type="button">Weekly</button>
-          <button class="seg-btn" data-board="monthly" type="button">Monthly</button>
-          <button class="seg-btn" data-board="global" type="button">All-Time</button>
-        </div>
-        <div class="acc-seg" role="group" aria-label="Sort leaderboard">
-          <button class="seg-btn on" data-sort="xp" type="button">XP</button>
-          <button class="seg-btn" data-sort="ex" type="button">Exams</button>
-          <button class="seg-btn" data-sort="dw" type="button">Duel Wins</button>
-          <button class="seg-btn" data-sort="st" type="button">Streak</button>
-        </div>
-        <div class="acc-toolbar-r">
-          <button class="btn" id="btnSyncLb" type="button">Sync my stats</button>
-          <button class="ib" id="btnRefreshLb" type="button" aria-label="Refresh leaderboard" title="Refresh leaderboard"><svg class="ic"><use href="#i-refresh"/></svg></button>
-        </div>
-      </div>
-
-      <p class="acc-note" id="lbMeta">Study XP = 50/exam + 30/duel win + 15/duel played + 10/streak day. Cached 5 min to protect free-tier quota.</p>
-
-      <div class="acc-podium" id="lbPodium"></div>
-
-      <div class="acc-card glass">
-        <div class="acc-table-wrap">
-          <table class="acc-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Student</th>
-                <th>XP</th>
-                <th>Exams</th>
-                <th>Duel Wins</th>
-                <th>Streak</th>
-              </tr>
-            </thead>
-            <tbody id="lbBody">
-              <tr><td colspan="6" class="acc-empty">Loading leaderboard…</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- ==================== DUELS TAB ==================== -->
-    <section class="acc-panel" id="panelDuels" role="tabpanel" aria-labelledby="tabDuels" hidden>
-      <!-- Deep-linked or joined duel card -->
-      <div class="acc-card glass acc-duel-focus" id="duelFocus" hidden></div>
-
-      <div class="acc-grid-2">
-        <!-- Create Duel -->
-        <div class="acc-card glass">
-          <div class="acc-card-h">
-            <h3>Create an Async Paper Duel</h3>
-          </div>
-          <p class="acc-muted">Pick a finished timed exam from your history, generate a 6-letter duel code, and send it to a friend. Higher score wins; faster time breaks ties.</p>
-          <form class="acc-form" id="createDuelForm">
-            <label class="acc-field">
-              <span>Completed exam attempt</span>
-              <select id="duelAttemptSelect" required>
-                <option value="">Select a finished timed exam…</option>
+            <div>
+              <h3>Open Stranger Lobby</h3>
+              <p class="acc-muted">Pick an open paper challenge from another student. Accepting locks it to you for 4 hours so nobody else takes it.</p>
+            </div>
+            <div class="acc-lobby-ctrls">
+              <select id="lobbySubjectFilter" aria-label="Filter lobby by subject">
+                <option value="">All subjects</option>
               </select>
-            </label>
-            <div class="acc-form-row">
-              <label class="acc-field">
-                <span>Your display name</span>
-                <input id="duelCreatorName" type="text" maxlength="30" placeholder="e.g. Aarav S." required>
-              </label>
-              <label class="acc-field">
-                <span>Score</span>
-                <input id="duelCreatorScore" type="number" min="0" max="200" placeholder="Auto" required>
-              </label>
+              <button class="ib" id="btnRefreshLobby" type="button" aria-label="Refresh stranger lobby" title="Refresh lobby"><svg class="ic"><use href="#i-refresh"/></svg></button>
             </div>
-            <button class="btn btn-primary" id="btnCreateDuel" type="submit">Create Duel Link</button>
-          </form>
-          <div class="acc-share-box" id="duelCreatedBox" hidden>
-            <div class="acc-share-code">
-              <span>Duel code</span>
-              <strong id="duelCreatedCode">------</strong>
-            </div>
-            <div class="acc-share-acts">
-              <button class="btn btn-primary" id="btnCopyDuelLink" type="button"><svg class="ic"><use href="#i-copy"/></svg> Copy link</button>
-              <a class="btn" id="btnWaDuel" href="#" target="_blank" rel="noopener">WhatsApp</a>
-            </div>
-            <div class="acc-qr" id="duelQrWrap" hidden></div>
+          </div>
+          <div class="acc-list" id="strangerLobbyList">
+            <p class="acc-empty">Loading open stranger challenges…</p>
           </div>
         </div>
 
-        <!-- Join Duel by Code -->
-        <div class="acc-card glass">
-          <div class="acc-card-h">
-            <h3>Join a Duel by Code</h3>
+        <div class="acc-grid-2">
+          <!-- Create Duel -->
+          <div class="acc-card glass">
+            <div class="acc-card-h">
+              <h3>Create an Async Paper Duel</h3>
+            </div>
+            <p class="acc-muted">Pick a finished timed exam, choose whether to post it to the Stranger Lobby or keep it private for a friend, and share the link.</p>
+            <form class="acc-form" id="createDuelForm">
+              <label class="acc-field">
+                <span>Completed exam attempt</span>
+                <select id="duelAttemptSelect" required>
+                  <option value="">Select a finished timed exam…</option>
+                </select>
+              </label>
+              <div class="acc-form-row">
+                <label class="acc-field">
+                  <span>Your nickname</span>
+                  <input id="duelCreatorName" type="text" minlength="3" maxlength="20" pattern="[A-Za-z0-9_-]{3,20}" placeholder="Set nickname" required>
+                </label>
+                <label class="acc-field">
+                  <span>Score</span>
+                  <input id="duelCreatorScore" type="number" min="0" max="200" placeholder="Auto" required>
+                </label>
+              </div>
+              <label class="acc-check">
+                <input id="duelPublicCheck" type="checkbox" checked>
+                <span>Post to <strong>Stranger Lobby</strong> (any signed-in student can Accept &amp; Lock)</span>
+              </label>
+              <button class="btn btn-primary" id="btnCreateDuel" type="submit">Create Duel</button>
+            </form>
+            <div class="acc-share-box" id="duelCreatedBox" hidden>
+              <div class="acc-share-code">
+                <span>Duel code</span>
+                <strong id="duelCreatedCode">------</strong>
+              </div>
+              <div class="acc-share-acts">
+                <button class="btn btn-primary" id="btnCopyDuelLink" type="button"><svg class="ic"><use href="#i-copy"/></svg> Copy link</button>
+                <a class="btn" id="btnWaDuel" href="#" target="_blank" rel="noopener">WhatsApp</a>
+              </div>
+              <div class="acc-qr" id="duelQrWrap" hidden></div>
+            </div>
           </div>
-          <p class="acc-muted">Have a 6-character challenge code from a friend? Enter it below to view their score and accept the paper duel.</p>
-          <form class="acc-form acc-join-row" id="joinDuelForm">
-            <input id="joinDuelInput" type="text" maxlength="10" placeholder="e.g. m25k9x" autocomplete="off" spellcheck="false" required>
-            <button class="btn btn-primary" type="submit">Open Duel</button>
-          </form>
 
-          <div class="acc-card-h" style="margin-top:22px">
-            <h3>Your Recent Duels</h3>
-            <button class="acc-link-btn" id="btnRefreshDuels" type="button">Refresh</button>
-          </div>
-          <div class="acc-list" id="myDuelsList">
-            <p class="acc-empty">No duels created or joined on this device yet.</p>
+          <!-- Join Duel by Code + Recent Duels -->
+          <div class="acc-card glass">
+            <div class="acc-card-h">
+              <h3>Join by Duel Code</h3>
+            </div>
+            <p class="acc-muted">Have a 6-character code from a friend? Open it below to lock and play.</p>
+            <form class="acc-form acc-join-row" id="joinDuelForm">
+              <input id="joinDuelInput" type="text" maxlength="10" placeholder="e.g. m25k9x" autocomplete="off" spellcheck="false" required>
+              <button class="btn btn-primary" type="submit">Open Duel</button>
+            </form>
+
+            <div class="acc-card-h" style="margin-top:22px">
+              <h3>Your Recent Duels</h3>
+              <button class="acc-link-btn" id="btnRefreshDuels" type="button">Refresh</button>
+            </div>
+            <div class="acc-list" id="myDuelsList">
+              <p class="acc-empty">No duels created or joined on this device yet.</p>
+            </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   </main>
 
   <footer class="foot wrap">

@@ -23,7 +23,7 @@
   const K = {
     saved: 'icse:saved', hist: 'icse:exam:history', prog: 'icse:progress', page: 'icse:page:',
     theme: 'icse:theme', sort: 'icse:sort', view: 'icse:view', beep: 'icse:exam:beep',
-    hint: 'icse:acct', uid: 'icse:acct:uid', queue: 'icse:acct:queue'
+    nick: 'icse:nick', hint: 'icse:acct', uid: 'icse:acct:uid', queue: 'icse:acct:queue'
   };
   const LS = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -65,6 +65,7 @@
     const s = jget(K.sort, null); if (typeof s === 'string') prefs.sort = s;
     const vw = jget(K.view, null); if (vw === 'grid' || vw === 'list') prefs.view = vw;
     const b = LS.get(K.beep); if (b === '0' || b === '1') prefs.beep = b === '1';
+    const nk = LS.get(K.nick); if (typeof nk === 'string' && /^[A-Za-z0-9_-]{3,20}$/.test(nk)) prefs.nick = nk;
     return { saved, history, progress, prefs };
   }
 
@@ -91,6 +92,7 @@
     if (tp.sort && tp.sort !== cp.sort) { jset(K.sort, tp.sort); if (App && App.applyPrefs) App.applyPrefs({ sort: tp.sort }); }
     if ((tp.view === 'grid' || tp.view === 'list') && tp.view !== cp.view) { jset(K.view, tp.view); if (App && App.applyPrefs) App.applyPrefs({ view: tp.view }); }
     if (typeof tp.beep === 'boolean' && tp.beep !== cp.beep) LS.set(K.beep, tp.beep ? '1' : '0');
+    if (typeof tp.nick === 'string' && /^[A-Za-z0-9_-]{3,20}$/.test(tp.nick) && tp.nick !== cp.nick) { LS.set(K.nick, tp.nick); emit('account:data', { nick: tp.nick }); }
   }
 
   /* ---------- merge, diff, queue ---------- */
@@ -321,7 +323,7 @@
   }
 
   function wipeLocal() {
-    [K.saved, K.hist, K.prog, K.hint, K.uid, K.queue].forEach(LS.del);
+    [K.saved, K.hist, K.prog, K.nick, K.hint, K.uid, K.queue].forEach(LS.del);
     try {
       const gone = [];
       for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); if (key && key.indexOf(K.page) === 0) gone.push(key); }
@@ -1024,6 +1026,15 @@
     logout,
     user: publicUser,
     uid: () => (user ? user.uid : LS.get(K.uid)),
+    nick: () => LS.get(K.nick) || '',
+    setNick: (v) => {
+      const n = String(v || '').trim();
+      if (!/^[A-Za-z0-9_-]{3,20}$/.test(n)) return false;
+      LS.set(K.nick, n);
+      emit('icse:pref', { nick: n });
+      emit('account:data', { nick: n });
+      return true;
+    },
     getToken: async () => {
       if (!user) await init().catch(() => {});
       return user ? user.getIdToken() : null;
