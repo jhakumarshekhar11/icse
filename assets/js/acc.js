@@ -434,42 +434,13 @@
   async function syncMyLeaderboard() {
     const nick = requireNick();
     if (!nick) return;
-    const uid = root.Account && root.Account.uid ? root.Account.uid() : null;
-    if (!uid) { toast('Still connecting your account—try again in a second.'); return; }
-
-    const stats = localStats(lbBoard);
-    const boardId = boardIdFor(lbBoard);
-    const existing = (lbData && lbData[uid]) || null;
-    const now = Math.floor(Date.now() / 1000);
-
-    if (existing && now < (Number(existing.at) || 0) + 60) {
-      toast('Please wait 1 minute between syncs on the same board.');
-      return;
-    }
-
-    const nextEntry = {
-      n: nick,
-      xp: existing ? Math.min(Math.max(existing.xp, stats.xp), existing.xp + 100) : Math.min(stats.xp, 100),
-      ex: existing ? Math.min(Math.max(existing.ex, stats.ex), existing.ex + 1) : Math.min(stats.ex, 1),
-      dw: existing ? Math.min(Math.max(existing.dw, stats.dw), existing.dw + 1) : Math.min(stats.dw, 1),
-      st: Math.max(0, Math.min(stats.st, 3650)),
-      at: now
-    };
-
-    try {
-      const headers = await authHeaders(true);
-      const url = `${DB_BASE}/leaderboards/${encodeURIComponent(boardId)}?updateMask.fieldPaths=${encodeURIComponent(uid)}`;
-      const res = await fetch(url, { method: 'PATCH', headers, body: JSON.stringify({ fields: { [uid]: toFsVal(nextEntry) } }) });
-      if (!res.ok) {
-        toast('Could not sync right now. Verify your email and publish the updated Firestore rules.');
-        return;
-      }
-      lbData[uid] = nextEntry;
-      LS.set(K.lbCache + boardId, { t: Date.now(), v: lbData });
-      renderLeaderboard();
-      toast(`${BOARD_LABEL[lbBoard]} leaderboard updated!`);
-    } catch (e) {
-      toast(e.message || 'Could not sync leaderboard.');
+    if (!root.Account || !root.Account.syncLeaderboards) { toast('Account sync not ready yet.'); return; }
+    const res = await root.Account.syncLeaderboards({ periods: [lbBoard] });
+    if (res && res.synced > 0) {
+      await loadLeaderboard(true);
+      toast(`${BOARD_LABEL[lbBoard]} leaderboard synced!`);
+    } else {
+      toast('Already up to date (or wait 60s between syncs).');
     }
   }
 
@@ -619,7 +590,8 @@
       ? (d.oScore > d.cScore || (d.oScore === d.cScore && d.oMs < d.cMs) ? d.oUid : d.cUid)
       : null;
     list.unshift({ code, rid: d.rid, status: d.status, cName: d.cName, cScore: d.cScore, oName: d.oName || '', oScore: d.oScore || 0, total: d.total, winnerUid, at: d.at });
-    LS.set(K.duels, list.slice(0, 30));
+    LS.set(K.duels, list.slice(0, 50));
+    root.dispatchEvent(new Event('icse:duels'));
     renderMyDuels();
     renderAccount();
   }
@@ -812,7 +784,7 @@
       activeDuel = Object.assign({}, d, { status: 'done', oUid: uid, oName: nick, oScore, oMs });
       rememberDuel(code, activeDuel);
       renderDuelFocus();
-      toast('Duel completed! Sync your stats on the Leaderboard tab to claim XP.');
+      toast('Duel completed! Your XP and duel win are auto-syncing to the leaderboards.');
     } catch (e) {
       toast(e.message || 'Could not submit duel score.');
     }
@@ -916,8 +888,11 @@
 
   /* ---------- Boot ---------- */
   root.addEventListener('account:state', syncGate);
-  root.addEventListener('account:data', renderAccount);
+  root.addEventListener('account:data', () => { renderAccount(); renderMyDuels(); });
   root.addEventListener('exam:history', renderAccount);
+  root.addEventListener('account:lb-synced', () => {
+    if (!panels.leaderboard.hidden) loadLeaderboard(true);
+  });
 
   loadResources().then(() => {
     syncGate();
