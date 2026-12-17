@@ -747,7 +747,12 @@
           <button class="btn" id="btnReleaseLock" type="button">Release Lock</button>
         </div>
         ${!matchingAttempts.length ? '<p class="acc-muted" style="margin-top:10px">Finish the timed exam and enter your score, then return here within 4 hours to submit your duel result.</p>' : ''}
-      ` : !done && isCreator ? '<p class="acc-muted">Share this code with a friend or wait for a stranger from the lobby to lock and complete it.</p>'
+      ` : !done && isCreator ? `
+        <div class="acc-share-acts">
+          <button class="btn danger" id="btnDeleteDuel" type="button">Delete Duel</button>
+        </div>
+        <p class="acc-muted" style="margin-top:10px">Share this code with a friend or wait for a stranger from the lobby to lock and complete it.</p>
+      `
         : !done ? '<p class="acc-muted">Another student has locked this duel right now. Check back after the 4-hour timer expires.</p>' : ''}
     `;
 
@@ -758,6 +763,75 @@
     if (relBtn) relBtn.addEventListener('click', () => releaseDuelClaim(code, d));
     const subBtn = $('btnSubmitDuelScore');
     if (subBtn) subBtn.addEventListener('click', () => completeDuel(code, d, matchingAttempts[0]));
+    const delBtn = $('btnDeleteDuel');
+    if (delBtn) delBtn.addEventListener('click', () => confirmDeleteDuel(code, d));
+  }
+
+  function confirmDeleteDuel(code, d) {
+    const upper = code.toUpperCase();
+    const warn = d.status === 'claimed'
+      ? `Warning: ${d.oName || 'another student'} currently has this duel locked. Deleting it cancels their attempt.`
+      : 'This permanently deletes the duel and removes it from the Stranger Lobby.';
+
+    const scrim = document.createElement('div');
+    scrim.className = 'acc-modal-scrim';
+    scrim.setAttribute('role', 'dialog');
+    scrim.setAttribute('aria-modal', 'true');
+    scrim.innerHTML = `
+      <div class="acc-modal glass">
+        <h3>Delete Duel ${esc(upper)}?</h3>
+        <p class="acc-muted">${esc(warn)}</p>
+        <p class="acc-muted">Type <strong>${esc(upper)}</strong> below to verify:</p>
+        <input id="delVerifyIn" type="text" maxlength="10" autocomplete="off" spellcheck="false" placeholder="${esc(upper)}">
+        <div class="acc-share-acts" style="justify-content:flex-end;margin-top:4px">
+          <button class="btn" id="delCancelBtn" type="button">Cancel</button>
+          <button class="btn danger" id="delConfirmBtn" type="button" disabled>Delete permanently</button>
+        </div>
+      </div>`;
+    document.body.appendChild(scrim);
+
+    const inp = scrim.querySelector('#delVerifyIn');
+    const okBtn = scrim.querySelector('#delConfirmBtn');
+    const close = () => { document.removeEventListener('keydown', onKey); scrim.remove(); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    scrim.addEventListener('click', (e) => { if (e.target === scrim) close(); });
+    scrim.querySelector('#delCancelBtn').addEventListener('click', close);
+
+    inp.addEventListener('input', () => {
+      okBtn.disabled = inp.value.trim().toLowerCase() !== code;
+    });
+    okBtn.addEventListener('click', async () => {
+      okBtn.disabled = true;
+      okBtn.textContent = 'Deleting…';
+      await deleteDuel(code);
+      close();
+    });
+    inp.focus();
+  }
+
+  async function deleteDuel(code) {
+    try {
+      const headers = await authHeaders(false);
+      const res = await fetch(`${DB_BASE}/duels/${encodeURIComponent(code)}`, { method: 'DELETE', headers });
+      if (!res.ok) {
+        toast('Could not delete duel. It may already be completed.');
+        return;
+      }
+      await removeFromLobby(code).catch(() => {});
+      const list = (LS.get(K.duels, []) || []).filter((x) => x.code !== code);
+      LS.set(K.duels, list);
+      root.dispatchEvent(new Event('icse:duels'));
+      activeDuel = null;
+      activeDuelCode = '';
+      $('duelFocus').hidden = true;
+      renderMyDuels();
+      renderLobby();
+      renderAccount();
+      toast(`Duel ${code.toUpperCase()} deleted.`);
+    } catch (e) {
+      toast(e.message || 'Could not delete duel.');
+    }
   }
 
   async function completeDuel(code, d, attempt) {

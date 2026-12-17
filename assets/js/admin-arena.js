@@ -1,0 +1,486 @@
+// Admin Arena tab: monitors Daily/Weekly/Monthly/All-Time Leaderboards, Open Stranger Lobby
+// (with stale pruning & moderation removal), and Recent Async Paper Duels.
+// Uses the same-origin Firebase Auth session (lazy-loaded firebase-lite.js) so signed-in-only
+// Firestore rules (verifiedUser()) work seamlessly without exposing public reads.
+(() => {
+  'use strict';
+  const root = window;
+  const host = document.getElementById('arenaHost');
+  if (!host) return;
+
+  const FBCFG = root.ICSE_FIREBASE || {};
+  const DB_BASE = FBCFG.projectId
+    ? `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FBCFG.projectId)}/databases/(default)/documents`
+    : '';
+  const CLAIM_TTL_SEC = 4 * 3600;
+  const LOBBY_TTL_SEC = 7 * 86400;
+
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtAgo = (sec) => {
+    const s = Math.max(0, Math.floor(Date.now() / 1000) - (Number(sec) || 0));
+    if (s < 60) return 'just now';
+    if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+    if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+    return `${Math.floor(s / 86400)}d ago`;
+  };
+  const fmtMin = (ms) => {
+    const m = Math.max(1, Math.round((Number(ms) || 0) / 60000));
+    const h = Math.floor(m / 60), r = m % 60;
+    return h && r ? `${h}h ${r}m` : h ? `${h}h` : `${r}m`;
+  };
+
+  function boardIdFor(period) {
+    const d = new Date();
+    if (period === 'daily') return `d-${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    if (period === 'weekly') {
+      const utc = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+      const day = utc.getUTCDay() || 7;
+      utc.setUTCDate(utc.getUTCDate() + 4 - day);
+      const ys = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+      const wk = Math.ceil((((utc - ys) / 86400000) + 1) / 7);
+      return `w-${utc.getUTCFullYear()}-W${pad2(wk)}`;
+    }
+    if (period === 'monthly') return `m-${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+    return 'global';
+  }
+
+  /* ---------- Firestore REST decoding ---------- */
+  function fromFsVal(v) {
+    if (!v || typeof v !== 'object') return null;
+    if ('nullValue' in v) return null;
+    if ('stringValue' in v) return v.stringValue;
+    if ('integerValue' in v) return Number(v.integerValue);
+    if ('doubleValue' in v) return Number(v.doubleValue);
+    if ('booleanValue' in v) return v.booleanValue;
+    if (v.mapValue && v.mapValue.fields) {
+      const o = {};
+      Object.entries(v.mapValue.fields).forEach(([k, val]) => { o[k] = fromFsVal(val); });
+      return o;
+    }
+    return null;
+  }
+  function fromFsDoc(doc) {
+    const out = {};
+    Object.entries((doc && doc.fields) || {}).forEach(([k, v]) => { out[k] = fromFsVal(v); });
+    return out;
+  }
+
+  /* ---------- Lazy Firebase Auth (reuses main site session on same origin) ---------- */
+  let fbInitP = null, auth = null, fbUser = null;
+  function loadFirebaseAuth() {
+    if (fbInitP) return fbInitP;
+    if (!FBCFG.apiKey || !FBCFG.projectId) return Promise.reject(new Error('Firebase is not configured.'));
+    fbInitP = new Promise((res, rej) => {
+      if (root.ICSE_FB) return res();
+      const s = document.createElement('script');
+      s.src = '/assets/vendor/firebase-lite.js';
+      s.onload = res;
+      s.onerror = () => { fbInitP = null; rej(new Error('Failed to load Firebase SDK.')); };
+      document.head.appendChild(s);
+    }).then(() => new Promise((resolve) => {
+      const fb = root.ICSE_FB;
+      const app = fb.initializeApp(FBCFG);
+      auth = fb.getAuth(app);
+      const unsub = fb.onAuthStateChanged(auth, (u) => {
+        fbUser = u || null;
+        unsub();
+        resolve(fbUser);
+      });
+    }));
+    return fbInitP;
+  }
+
+  async function signInGoogle() {
+    await loadFirebaseAuth();
+    const fb = root.ICSE_FB;
+    const cred = await fb.signInWithPopup(auth, new fb.GoogleAuthProvider());
+    fbUser = cred.user;
+    return fbUser;
+  }
+
+  async function authHeaders(json) {
+    if (!fbUser) await loadFirebaseAuth();
+    if (!fbUser) throw new Error('AUTH_NEEDED');
+    const token = await fbUser.getIdToken();
+    const h = { Authorization: `Bearer ${token}` };
+    if (json) h['Content-Type'] = 'application/json';
+    return h;
+  }
+
+  /* ---------- State ---------- */
+  const state = {
+    mounted: false,
+    loading: false,
+    period: 'daily',
+    lbSearch: '',
+    lbMap: {},
+    boardsCount: { daily: 0, global: 0 },
+    lobby: {},
+    staleLobby: [],
+    duels: []
+  };
+
+  function toast(msg) {
+    const hostEl = document.getElementById('toasts');
+    if (!hostEl) return;
+    const t = document.createElement('div');
+    t.className = 'toast';
+    t.textContent = msg;
+    hostEl.appendChild(t);
+    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 280); }, 2800);
+  }
+
+  /* ---------- UI Shell ---------- */
+  function mount() {
+    if (state.mounted) return;
+    state.mounted = true;
+    host.innerHTML = `
+      <div class="lib-stats glass" style="margin-bottom:16px">
+        <div class="lib-stat"><span class="lb">Ranked (All-Time)</span><b id="arRankedAll">–</b></div>
+        <div class="lib-stat"><span class="lb">Active Today</span><b id="arRankedDay">–</b></div>
+        <div class="lib-stat"><span class="lb">Open Lobby</span><b id="arLobbyCnt">–</b></div>
+        <div class="lib-stat"><span class="lb">Recent Duels (30)</span><b id="arDuelCnt">–</b></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-left:auto">
+          <button class="btn" id="arPruneBtn" type="button" hidden>Prune stale lobby</button>
+          <button class="btn btn-primary" id="arRefreshBtn" type="button">Refresh Arena</button>
+        </div>
+      </div>
+
+      <div class="glass tax-card" id="arAuthBox" hidden style="margin-bottom:16px">
+        <div class="tax-head">
+          <h2>Connect Firebase Account</h2>
+          <button class="btn btn-primary" id="arConnectBtn" type="button">Sign in with Google</button>
+        </div>
+        <p class="hint">Leaderboards and Duels are locked to signed-in verified accounts in Firestore rules. Connect your Firebase Google account to inspect them here.</p>
+      </div>
+
+      <div id="arContent">
+        <div class="glass tax-card" style="margin-bottom:16px">
+          <div class="tax-head" style="flex-wrap:wrap;gap:10px">
+            <h2>Leaderboards <span class="hint" id="arBoardId" style="font-weight:400;margin-left:6px"></span></h2>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+              <button class="btn sm" data-ar-period="daily" type="button">Daily</button>
+              <button class="btn sm" data-ar-period="weekly" type="button">Weekly</button>
+              <button class="btn sm" data-ar-period="monthly" type="button">Monthly</button>
+              <button class="btn sm" data-ar-period="global" type="button">All-Time</button>
+              <input id="arLbSearch" type="search" placeholder="Filter nickname or uid…" style="padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:.85rem">
+            </div>
+          </div>
+          <div class="tbl-wrap" style="margin-top:10px">
+            <table class="tbl">
+              <thead><tr><th>#</th><th>Nickname</th><th>UID</th><th>XP</th><th>Exams</th><th>Duel Wins</th><th>Streak</th><th>Updated</th></tr></thead>
+              <tbody id="arLbRows"><tr><td colspan="8" class="hint">Click Refresh to load…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="act-grid">
+          <div class="glass tax-card">
+            <div class="tax-head">
+              <h2>Open Stranger Lobby <span class="n" id="arLobbyBadge">0</span></h2>
+            </div>
+            <div id="arLobbyList" class="act-list"><p class="hint">Loading lobby…</p></div>
+          </div>
+
+          <div class="glass tax-card">
+            <div class="tax-head">
+              <h2>Recent Duels <span class="n" id="arDuelsBadge">0</span></h2>
+              <form id="arLookupForm" style="display:flex;gap:6px">
+                <input id="arCodeIn" type="text" maxlength="10" placeholder="Code…" style="width:92px;padding:4px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:.82rem">
+                <button class="btn sm" type="submit">Inspect</button>
+              </form>
+            </div>
+            <div id="arDuelsList" class="act-list"><p class="hint">Loading duels…</p></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    host.querySelectorAll('[data-ar-period]').forEach((b) => {
+      b.addEventListener('click', () => {
+        state.period = b.dataset.arPeriod;
+        syncPeriodButtons();
+        loadBoard(state.period);
+      });
+    });
+    document.getElementById('arLbSearch').addEventListener('input', (e) => {
+      state.lbSearch = e.target.value.trim().toLowerCase();
+      renderBoard();
+    });
+    document.getElementById('arRefreshBtn').addEventListener('click', () => loadAll());
+    document.getElementById('arPruneBtn').addEventListener('click', pruneStaleLobby);
+    document.getElementById('arConnectBtn').addEventListener('click', async () => {
+      try {
+        await signInGoogle();
+        toast('Firebase connected.');
+        loadAll();
+      } catch (e) {
+        toast(e.message || 'Sign-in cancelled.');
+      }
+    });
+    document.getElementById('arLookupForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const code = document.getElementById('arCodeIn').value.trim().toLowerCase();
+      if (!/^[a-z0-9]{6,10}$/.test(code)) { toast('Enter a valid 6–10 character duel code.'); return; }
+      try {
+        const headers = await authHeaders(false);
+        const res = await fetch(`${DB_BASE}/duels/${encodeURIComponent(code)}`, { headers, cache: 'no-store' });
+        if (res.status === 404) { toast(`Duel ${code.toUpperCase()} not found.`); return; }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = fromFsDoc(await res.json());
+        d._code = code;
+        state.duels = [d, ...state.duels.filter((x) => x._code !== code)];
+        renderDuels();
+        toast(`Loaded duel ${code.toUpperCase()}.`);
+      } catch (err) {
+        toast(err.message || 'Lookup failed.');
+      }
+    });
+
+    syncPeriodButtons();
+  }
+
+  function syncPeriodButtons() {
+    host.querySelectorAll('[data-ar-period]').forEach((b) => {
+      b.classList.toggle('btn-primary', b.dataset.arPeriod === state.period);
+    });
+  }
+
+  /* ---------- Data Fetching ---------- */
+  async function fetchDoc(path) {
+    const headers = await authHeaders(false);
+    const res = await fetch(`${DB_BASE}/${path}`, { headers, cache: 'no-store' });
+    if (res.status === 404) return {};
+    if (!res.ok) throw new Error(`Firestore ${res.status}`);
+    return fromFsDoc(await res.json());
+  }
+
+  async function fetchRecentDuels() {
+    const headers = await authHeaders(true);
+    const res = await fetch(`${DB_BASE}:runQuery`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'duels' }],
+          orderBy: [{ field: { fieldPath: 'at' }, direction: 'DESCENDING' }],
+          limit: 30
+        }
+      })
+    });
+    if (!res.ok) throw new Error(`Firestore ${res.status}`);
+    const rows = await res.json();
+    if (!Array.isArray(rows)) return [];
+    return rows
+      .filter((r) => r && r.document && r.document.fields)
+      .map((r) => {
+        const d = fromFsDoc(r.document);
+        const parts = String(r.document.name || '').split('/');
+        d._code = parts[parts.length - 1] || '';
+        return d;
+      });
+  }
+
+  async function removeLobbyCodes(codes) {
+    const list = codes.filter((c) => /^[a-z0-9]{6,10}$/.test(c));
+    if (!list.length) return false;
+    const headers = await authHeaders(true);
+    const mask = list.map((c) => `updateMask.fieldPaths=${encodeURIComponent(c)}`).join('&');
+    const res = await fetch(`${DB_BASE}/stats/duel-lobby?${mask}`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ fields: {} })
+    });
+    return res.ok;
+  }
+
+  async function pruneStaleLobby() {
+    if (!state.staleLobby.length) return;
+    try {
+      const ok = await removeLobbyCodes(state.staleLobby);
+      if (ok) {
+        toast(`Pruned ${state.staleLobby.length} stale lobby entries.`);
+        state.staleLobby.forEach((c) => delete state.lobby[c]);
+        renderLobby();
+      } else {
+        toast('Could not prune lobby entries.');
+      }
+    } catch (e) { toast(e.message || 'Prune failed.'); }
+  }
+
+  async function loadBoard(period) {
+    const id = boardIdFor(period);
+    document.getElementById('arBoardId').textContent = `(${id})`;
+    document.getElementById('arLbRows').innerHTML = '<tr><td colspan="8" class="hint">Loading…</td></tr>';
+    try {
+      state.lbMap = await fetchDoc(`leaderboards/${encodeURIComponent(id)}`);
+      if (period === 'daily') state.boardsCount.daily = Object.keys(state.lbMap).length;
+      if (period === 'global') state.boardsCount.global = Object.keys(state.lbMap).length;
+      renderBoard();
+      renderKpis();
+    } catch (e) {
+      if (e.message === 'AUTH_NEEDED') { showAuth(true); return; }
+      document.getElementById('arLbRows').innerHTML = `<tr><td colspan="8" class="err">Failed: ${esc(e.message)}</td></tr>`;
+    }
+  }
+
+  async function loadAll() {
+    if (state.loading) return;
+    state.loading = true;
+    showAuth(false);
+    try {
+      const [curBoard, globalBoard, dailyBoard, lobby, duels] = await Promise.all([
+        fetchDoc(`leaderboards/${encodeURIComponent(boardIdFor(state.period))}`),
+        state.period === 'global' ? Promise.resolve(null) : fetchDoc('leaderboards/global'),
+        state.period === 'daily' ? Promise.resolve(null) : fetchDoc(`leaderboards/${encodeURIComponent(boardIdFor('daily'))}`),
+        fetchDoc('stats/duel-lobby'),
+        fetchRecentDuels()
+      ]);
+      state.lbMap = curBoard;
+      state.boardsCount.global = Object.keys(state.period === 'global' ? curBoard : (globalBoard || {})).length;
+      state.boardsCount.daily = Object.keys(state.period === 'daily' ? curBoard : (dailyBoard || {})).length;
+      state.lobby = lobby || {};
+      state.duels = duels || [];
+
+      document.getElementById('arBoardId').textContent = `(${boardIdFor(state.period)})`;
+      renderKpis();
+      renderBoard();
+      renderLobby();
+      renderDuels();
+    } catch (e) {
+      if (e.message === 'AUTH_NEEDED') showAuth(true);
+      else toast(`Arena load failed: ${e.message}`);
+    } finally {
+      state.loading = false;
+    }
+  }
+
+  function showAuth(need) {
+    document.getElementById('arAuthBox').hidden = !need;
+    document.getElementById('arContent').hidden = need;
+  }
+
+  /* ---------- Renderers ---------- */
+  function renderKpis() {
+    document.getElementById('arRankedAll').textContent = state.boardsCount.global;
+    document.getElementById('arRankedDay').textContent = state.boardsCount.daily;
+    const lobbyKeys = Object.keys(state.lobby || {}).filter((k) => k !== '_last' && state.lobby[k] && state.lobby[k].rid);
+    document.getElementById('arLobbyCnt').textContent = lobbyKeys.length;
+    document.getElementById('arDuelCnt').textContent = state.duels.length;
+  }
+
+  function renderBoard() {
+    const q = state.lbSearch;
+    const rows = Object.entries(state.lbMap || {})
+      .filter(([, v]) => v && typeof v === 'object' && v.n)
+      .map(([uid, v]) => ({
+        uid, n: String(v.n), xp: Number(v.xp) || 0, ex: Number(v.ex) || 0,
+        dw: Number(v.dw) || 0, st: Number(v.st) || 0, at: Number(v.at) || 0
+      }))
+      .sort((a, b) => b.xp - a.xp || b.ex - a.ex)
+      .filter((r) => !q || r.n.toLowerCase().includes(q) || r.uid.toLowerCase().includes(q));
+
+    const tb = document.getElementById('arLbRows');
+    if (!rows.length) {
+      tb.innerHTML = '<tr><td colspan="8" class="hint">No entries on this board yet.</td></tr>';
+      return;
+    }
+    tb.innerHTML = rows.slice(0, 150).map((r, i) => `
+      <tr>
+        <td>#${i + 1}</td>
+        <td><b>${esc(r.n)}</b></td>
+        <td title="${esc(r.uid)}" style="font-family:monospace;font-size:.8rem;opacity:.75">${esc(r.uid.slice(0, 8))}…</td>
+        <td><b>${r.xp}</b></td>
+        <td>${r.ex}</td>
+        <td>${r.dw}</td>
+        <td>${r.st}d</td>
+        <td>${esc(fmtAgo(r.at))}</td>
+      </tr>`).join('');
+  }
+
+  function renderLobby() {
+    const now = Math.floor(Date.now() / 1000);
+    state.staleLobby = [];
+    const items = Object.entries(state.lobby || {})
+      .filter(([k, v]) => k !== '_last' && v && typeof v === 'object' && v.rid)
+      .map(([code, v]) => {
+        const stale = now - (Number(v.at) || 0) > LOBBY_TTL_SEC;
+        if (stale) state.staleLobby.push(code);
+        return Object.assign({ code, stale }, v);
+      })
+      .sort((a, b) => (b.at || 0) - (a.at || 0));
+
+    document.getElementById('arLobbyBadge').textContent = items.length;
+    const pruneBtn = document.getElementById('arPruneBtn');
+    pruneBtn.hidden = !state.staleLobby.length;
+    pruneBtn.textContent = `Prune ${state.staleLobby.length} stale`;
+
+    const el = document.getElementById('arLobbyList');
+    if (!items.length) {
+      el.innerHTML = '<p class="hint">No open challenges in the stranger lobby.</p>';
+      return;
+    }
+    el.innerHTML = items.map((x) => `
+      <div class="act">
+        <i class="dot" style="--accent:${x.stale ? '#f87171' : '#fbbf24'}"></i>
+        <div class="tx">
+          <b>${esc(x.code.toUpperCase())} · ${esc(x.cName)} (${x.cScore}/${x.total})</b>
+          <span>${esc(x.rid)} · ${x.mins}m · ${esc(fmtAgo(x.at))}${x.stale ? ' · STALE' : ''}</span>
+        </div>
+        <button class="btn sm danger" type="button" data-rm-lobby="${esc(x.code)}">Remove</button>
+      </div>`).join('');
+
+    el.querySelectorAll('[data-rm-lobby]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const code = b.dataset.rmLobby;
+        if (await removeLobbyCodes([code])) {
+          delete state.lobby[code];
+          renderLobby();
+          renderKpis();
+          toast(`Removed ${code.toUpperCase()} from lobby.`);
+        }
+      });
+    });
+  }
+
+  function renderDuels() {
+    const now = Math.floor(Date.now() / 1000);
+    document.getElementById('arDuelsBadge').textContent = state.duels.length;
+    const el = document.getElementById('arDuelsList');
+    if (!state.duels.length) {
+      el.innerHTML = '<p class="hint">No duels recorded yet.</p>';
+      return;
+    }
+    el.innerHTML = state.duels.map((d) => {
+      const done = d.status === 'done';
+      const locked = d.status === 'claimed' && now < (Number(d.claimedAt) || 0) + CLAIM_TTL_SEC;
+      const color = done ? '#4ade80' : locked ? '#60a5fa' : '#fbbf24';
+      const stTxt = done
+        ? `${esc(d.cName)} ${d.cScore} vs ${esc(d.oName)} ${d.oScore} (${fmtMin(d.oMs)})`
+        : locked
+          ? `Locked by ${esc(d.oName)} · ${Math.ceil(((Number(d.claimedAt) || 0) + CLAIM_TTL_SEC - now) / 60)}m left`
+          : `Open (${d.cScore}/${d.total}) · ${d.public ? 'Public' : 'Private'}`;
+      return `
+        <div class="act">
+          <i class="dot" style="--accent:${color}"></i>
+          <div class="tx">
+            <b>${esc((d._code || '').toUpperCase())} · ${esc(d.rid)}</b>
+            <span>${stTxt} · ${esc(fmtAgo(d.at))}</span>
+          </div>
+          <a href="/acc/?duel=${encodeURIComponent(d._code || '')}" target="_blank" rel="noopener">Open</a>
+        </div>`;
+    }).join('');
+  }
+
+  /* ---------- Listen to admin.js tab switch ---------- */
+  let loadedOnce = false;
+  root.addEventListener('adm:tab', (e) => {
+    if (e.detail !== 'arena') return;
+    mount();
+    if (!loadedOnce) {
+      loadedOnce = true;
+      loadAll();
+    }
+  });
+})();
