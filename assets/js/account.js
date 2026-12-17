@@ -1023,6 +1023,11 @@
     openSettings,
     logout,
     user: publicUser,
+    uid: () => (user ? user.uid : LS.get(K.uid)),
+    getToken: async () => {
+      if (!user) await init().catch(() => {});
+      return user ? user.getIdToken() : null;
+    },
     signedIn,
     isAdmin: () => adminFlag,
     recent,
