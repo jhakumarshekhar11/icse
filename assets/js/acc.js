@@ -325,6 +325,7 @@
       hl.querySelectorAll('[data-challenge]').forEach((btn) => {
         btn.addEventListener('click', () => {
           sel.value = btn.dataset.challenge;
+          if (!sel.value) { toast('Add a score to this attempt in History first, then start the duel.'); return; }
           syncAttemptFields();
           setTab('duels');
         });
