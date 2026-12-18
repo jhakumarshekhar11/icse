@@ -23,7 +23,7 @@
   const K = {
     saved: 'icse:saved', hist: 'icse:exam:history', prog: 'icse:progress', page: 'icse:page:', duels: 'icse:duels:mine',
     theme: 'icse:theme', sort: 'icse:sort', view: 'icse:view', beep: 'icse:exam:beep',
-    nick: 'icse:nick', hint: 'icse:acct', uid: 'icse:acct:uid', queue: 'icse:acct:queue'
+    life: 'icse:lb:life', nick: 'icse:nick', hint: 'icse:acct', uid: 'icse:acct:uid', queue: 'icse:acct:queue'
   };
   const LS = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -65,11 +65,16 @@
     const s = jget(K.sort, null); if (typeof s === 'string') prefs.sort = s;
     const vw = jget(K.view, null); if (vw === 'grid' || vw === 'list') prefs.view = vw;
     const b = LS.get(K.beep); if (b === '0' || b === '1') prefs.beep = b === '1';
+    const lf = jget(K.life, null); if (isObj(lf)) prefs.life = lf;
     const nk = LS.get(K.nick); if (typeof nk === 'string' && /^[A-Za-z0-9_-]{3,20}$/.test(nk)) prefs.nick = nk;
     const duels = {};
     (jget(K.duels, []) || []).forEach((d) => { if (d && okKey(d.code) && d.rid) duels[d.code] = d; });
     return { saved, history, progress, prefs, duels };
   }
+
+  // Lifetime totals for the all-time board: the capped history/duel lists can't hold them, so they are kept
+  // (and synced with the account) as one object; whichever copy has counted more wins as a whole.
+  const lifeRank = (l) => (isObj(l) ? (l.ex | 0) + (l.dw | 0) + (l.pl | 0) : -1);
 
   function writeLocal(target, cur) {
     const App = root.App, Exam = root.Exam;
@@ -93,6 +98,7 @@
     if (tp.theme && tp.theme !== cp.theme && root.IcseTheme) root.IcseTheme.set(tp.theme);
     if (tp.sort && tp.sort !== cp.sort) { jset(K.sort, tp.sort); if (App && App.applyPrefs) App.applyPrefs({ sort: tp.sort }); }
     if ((tp.view === 'grid' || tp.view === 'list') && tp.view !== cp.view) { jset(K.view, tp.view); if (App && App.applyPrefs) App.applyPrefs({ view: tp.view }); }
+    if (isObj(tp.life) && lifeRank(tp.life) > lifeRank(cp.life)) jset(K.life, tp.life);
     if (typeof tp.beep === 'boolean' && tp.beep !== cp.beep) LS.set(K.beep, tp.beep ? '1' : '0');
     if (typeof tp.nick === 'string' && /^[A-Za-z0-9_-]{3,20}$/.test(tp.nick) && tp.nick !== cp.nick) { LS.set(K.nick, tp.nick); emit('account:data', { nick: tp.nick }); }
     if (!eq(cur.duels || {}, target.duels || {})) {
@@ -110,7 +116,7 @@
       saved: Object.assign({}, loc.saved, rem.saved),
       history: Object.assign({}, loc.history, rem.history),
       progress,
-      prefs: Object.assign({}, loc.prefs, rem.prefs),
+      prefs: Object.assign({}, loc.prefs, rem.prefs, (loc.prefs.life || rem.prefs.life) ? { life: lifeRank(rem.prefs.life) > lifeRank(loc.prefs.life) ? rem.prefs.life : loc.prefs.life } : {}),
       // a finished duel is never replaced by an older unfinished copy
       duels: Object.entries(rem.duels || {}).reduce((all, [k, v]) => {
         if (!(all[k] && all[k].status === 'done' && v.status !== 'done')) all[k] = v;
@@ -339,7 +345,7 @@
   }
 
   function wipeLocal() {
-    [K.saved, K.hist, K.prog, K.duels, K.nick, K.hint, K.uid, K.queue].forEach(LS.del);
+    [K.saved, K.hist, K.prog, K.duels, K.life, K.nick, K.hint, K.uid, K.queue].forEach(LS.del);
     try {
       const gone = [];
       for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); if (key && key.indexOf(K.page) === 0) gone.push(key); }
@@ -1039,6 +1045,23 @@
   /* ---------- UID-bound automatic Leaderboard sync ---------- */
   // Auto-syncs Daily, Weekly, Monthly, and All-Time boards for the signed-in uid whenever
   // timed exam history, completed duels, or nickname changes. Skips unchanged/zero boards (0 writes).
+  function lbUpdateLife(hist, duels, uid) {
+    const l = objOf(jget(K.life, null));
+    const life = { ex: l.ex | 0, dw: l.dw | 0, pl: l.pl | 0, xt: Number(l.xt) || 0, dc: Array.isArray(l.dc) ? l.dc.filter((c) => typeof c === 'string').slice(-300) : [] };
+    let changed = false;
+    const fresh = hist.map((a) => lbToMs(a.at)).filter((t) => t > life.xt);
+    if (fresh.length) { life.ex += fresh.length; life.xt = Math.max(...fresh); changed = true; }
+    const seen = new Set(life.dc);
+    duels.filter((d) => d.status === 'done' && !seen.has(d.code)).forEach((d) => {
+      if (d.winnerUid === uid) life.dw++;
+      if (d.cUid === uid || d.oUid === uid || d.winnerUid === uid) life.pl++;
+      life.dc.push(d.code); changed = true;
+    });
+    life.dc = life.dc.slice(-300);
+    if (changed) { jset(K.life, life); emit('icse:pref'); }
+    return life;
+  }
+
   let lbSyncTimer = 0, lbSyncing = null;
   const LB_NICK_RE = /^[A-Za-z0-9_-]{3,20}$/;
   const lbPad2 = (n) => String(n).padStart(2, '0');
@@ -1105,15 +1128,17 @@
       const base = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FBCFG.projectId)}/databases/(default)/documents`;
       let token = null;
       let synced = 0, skipped = 0, failed = 0, again = false;
+      const life = lbUpdateLife(allHist, allDuels, uid);
 
       for (const period of periods) {
         const boardId = lbBoardId(period);
         const since = lbStartMs(period);
         const hist = since ? allHist.filter((a) => lbToMs(a.at) >= since) : allHist;
         const duels = since ? allDuels.filter((d) => lbToMs(d.at) >= since) : allDuels;
-        const ex = hist.length;
-        const dw = duels.filter((d) => d.status === 'done' && d.winnerUid === uid).length;
-        const played = duels.filter((d) => d.status === 'done' && (d.cUid === uid || d.oUid === uid || d.winnerUid === uid)).length;
+        const allTime = period === 'global';
+        const ex = allTime ? life.ex : hist.length;
+        const dw = allTime ? life.dw : duels.filter((d) => d.status === 'done' && d.winnerUid === uid).length;
+        const played = allTime ? life.pl : duels.filter((d) => d.status === 'done' && (d.cUid === uid || d.oUid === uid || d.winnerUid === uid)).length;
         const xp = ex * 50 + dw * 30 + played * 15 + (period === 'global' ? st * 10 : 0);
 
         if (xp <= 0 && ex <= 0 && dw <= 0) { skipped++; continue; }
@@ -1123,11 +1148,26 @@
 
         try {
           if (!token) token = await user.getIdToken();
-          const url = `${base}/leaderboards/${encodeURIComponent(boardId)}`;
           // the board, not this device, holds the current entry: another device may be ahead
-          const cur = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
-          if (!cur.ok && cur.status !== 404) { failed++; continue; }
-          const f = cur.ok ? (((((await cur.json()).fields || {})[uid] || {}).mapValue || {}).fields || null) : null;
+          let bid = boardId, docJson = null;
+          if (allTime) {
+            // all-time board: your entry's document, or the first one that still has room
+            for (let i = 1; i <= 4; i++) {
+              bid = i === 1 ? 'global' : `global-${i}`;
+              const r = await fetch(`${base}/leaderboards/${bid}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+              if (r.status === 404) { docJson = null; break; }
+              if (!r.ok) throw new Error('read failed');
+              docJson = await r.json();
+              if ((docJson.fields || {})[uid] || Object.keys(docJson.fields || {}).length < 950) break;
+              if (i === 4) throw new Error('all-time board full');
+            }
+          } else {
+            const r = await fetch(`${base}/leaderboards/${encodeURIComponent(bid)}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+            if (!r.ok && r.status !== 404) { failed++; continue; }
+            docJson = r.ok ? await r.json() : null;
+          }
+          const url = `${base}/leaderboards/${encodeURIComponent(bid)}`;
+          const f = docJson ? ((((docJson.fields || {})[uid] || {}).mapValue || {}).fields || null) : null;
           const prev = f && { n: f.n.stringValue, xp: Number(f.xp.integerValue), ex: Number(f.ex.integerValue), dw: Number(f.dw.integerValue), st: Number(f.st.integerValue), at: Number(f.at.integerValue) };
 
           const want = prev ? { xp: Math.max(prev.xp, xp), ex: Math.max(prev.ex, ex), dw: Math.max(prev.dw, dw) } : { xp, ex, dw };

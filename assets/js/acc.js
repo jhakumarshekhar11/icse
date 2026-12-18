@@ -188,11 +188,22 @@
   const paperSubject = (rid) => (resourcesById.get(rid) && resourcesById.get(rid).subject) || '';
 
   /* ---------- Signed-in-only Gate ---------- */
+  // Nothing from the previous account should still be on screen or in memory after signing out
+  function resetHub() {
+    activeDuel = null; lbData = {};
+    Object.keys(lobbyData).forEach((k) => { delete lobbyData[k]; });
+    ['duelFocus', 'duelCreatedBox', 'duelQrWrap'].forEach((id) => { const el = $(id); if (el) { el.hidden = true; if (id !== 'duelCreatedBox') el.innerHTML = ''; } });
+    ['strangerLobbyList', 'myDuelsList', 'examHistoryList', 'lbBody', 'lbPodium'].forEach((id) => { const el = $(id); if (el) el.innerHTML = ''; });
+    try {
+      Object.keys(localStorage).filter((k) => k === K.lobbyCache || k.indexOf(K.lbCache) === 0).forEach((k) => localStorage.removeItem(k));
+    } catch { /* storage unavailable */ }
+  }
+
   function syncGate() {
     const isSignedIn = !!(root.Account && root.Account.signedIn());
     $('guestGate').hidden = isSignedIn;
     $('hubContent').hidden = !isSignedIn;
-    if (!isSignedIn) { bootedSignedIn = false; return; }
+    if (!isSignedIn) { bootedSignedIn = false; resetHub(); return; }
 
     renderAccount();
     if (!bootedSignedIn) {
@@ -368,13 +379,17 @@
       if (cached && Date.now() - cached.t < LB_CACHE_MS && cached.v) return cached.v;
     }
     const headers = await authHeaders(false);
-    const res = await fetch(`${DB_BASE}/leaderboards/${encodeURIComponent(boardId)}`, { headers, cache: 'no-store' });
-    if (res.status === 404) {
-      LS.set(cKey, { t: Date.now(), v: {} });
-      return {};
+    // the all-time board overflows into global-2, -3, -4 once a document holds ~950 students
+    const ids = boardId === 'global' ? ['global', 'global-2', 'global-3', 'global-4'] : [boardId];
+    const data = {};
+    for (const id of ids) {
+      const res = await fetch(`${DB_BASE}/leaderboards/${encodeURIComponent(id)}`, { headers, cache: 'no-store' });
+      if (res.status === 404) break;
+      if (!res.ok) throw new Error(`Firestore ${res.status}`);
+      const part = fromFsDoc(await res.json());
+      Object.assign(data, part);
+      if (Object.keys(part).length < 950) break;
     }
-    if (!res.ok) throw new Error(`Firestore ${res.status}`);
-    const data = fromFsDoc(await res.json());
     LS.set(cKey, { t: Date.now(), v: data });
     return data;
   }
@@ -575,6 +590,13 @@
     } catch { /* the creator's next visit retries */ }
   }
 
+  function dropMyDuel(code) {
+    LS.set(K.duels, (LS.get(K.duels, []) || []).filter((x) => x.code !== code));
+    root.dispatchEvent(new Event('icse:duels'));
+    renderMyDuels();
+    renderAccount();
+  }
+
   // Picks up results and expired locks for your unfinished duels
   async function refreshMyDuels() {
     const me = root.Account && root.Account.uid ? root.Account.uid() : null;
@@ -582,7 +604,7 @@
     for (const item of list) {
       try {
         const d = await fetchDuel(item.code);
-        if (!d) continue;
+        if (!d) { dropMyDuel(item.code); continue; }   // deleted by its creator
         rememberDuel(item.code, d);
         const now = Math.floor(Date.now() / 1000);
         const free = d.status === 'open' || (d.status === 'claimed' && now >= d.claimedAt + CLAIM_TTL_SEC);
@@ -647,7 +669,8 @@
     try {
       const d = await fetchDuel(code);
       if (!d) {
-        box.innerHTML = `<p class="acc-empty">Duel <strong>${esc(code.toUpperCase())}</strong> was not found.</p>`;
+        if ((LS.get(K.duels, []) || []).some((x) => x.code === code)) dropMyDuel(code);
+        box.innerHTML = `<p class="acc-empty">Duel <strong>${esc(code.toUpperCase())}</strong> was not found. Its creator may have deleted it.</p>`;
         return;
       }
       activeDuel = d;
@@ -897,8 +920,17 @@
     }
   }
 
-  $('createDuelForm').addEventListener('submit', async (e) => {
+  let creatingDuel = false;
+  $('createDuelForm').addEventListener('submit', (e) => {
     e.preventDefault();
+    if (creatingDuel) return;
+    creatingDuel = true;
+    const btn = $('createDuelForm').querySelector('[type="submit"]');
+    if (btn) btn.disabled = true;
+    createDuel().finally(() => { creatingDuel = false; if (btn) btn.disabled = false; });
+  });
+
+  async function createDuel() {
     const uid = root.Account && root.Account.uid ? root.Account.uid() : null;
     if (!uid) { toast('Account still connecting—try again.'); return; }
 
@@ -934,11 +966,13 @@
         toast('Could not create duel. Verify your email and publish the updated Firestore rules.');
         return;
       }
+      let listed = true;
       if (isPublic) {
-        await addToLobby(code, { rid: attempt.rid, sub: paperSubject(attempt.rid), mins, total, cUid: uid, cName, cScore, at: now });
+        listed = await addToLobby(code, { rid: attempt.rid, sub: paperSubject(attempt.rid), mins, total, cUid: uid, cName, cScore, at: now }).catch(() => false);
         renderLobby();
       }
       rememberDuel(code, payload);
+      if (isPublic && !listed) toast('Duel created, but the public lobby is full or unavailable. Share the code or link instead; it will be listed once there is room.');
 
       const shareUrl = `${location.origin}/acc/?duel=${code}`;
       $('duelCreatedCode').textContent = code.toUpperCase();
@@ -957,7 +991,7 @@
     } catch (err) {
       toast(err.message || 'Could not create duel.');
     }
-  });
+  }
 
   $('joinDuelForm').addEventListener('submit', (e) => {
     e.preventDefault();

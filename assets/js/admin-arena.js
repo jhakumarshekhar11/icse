@@ -256,6 +256,18 @@
     return fromFsDoc(await res.json());
   }
 
+  // the all-time board overflows into global-2, -3, -4 once a document holds ~950 students
+  async function fetchBoardDoc(id) {
+    if (id !== 'global') return fetchDoc(`leaderboards/${encodeURIComponent(id)}`);
+    const all = {};
+    for (const sid of ['global', 'global-2', 'global-3', 'global-4']) {
+      const part = await fetchDoc(`leaderboards/${sid}`);
+      Object.assign(all, part);
+      if (Object.keys(part).length < 950) break;
+    }
+    return all;
+  }
+
   async function fetchRecentDuels() {
     const headers = await authHeaders(true);
     const res = await fetch(`${DB_BASE}:runQuery`, {
@@ -314,7 +326,7 @@
     document.getElementById('arBoardId').textContent = `(${id})`;
     document.getElementById('arLbRows').innerHTML = '<tr><td colspan="8" class="hint">Loading…</td></tr>';
     try {
-      state.lbMap = await fetchDoc(`leaderboards/${encodeURIComponent(id)}`);
+      state.lbMap = await fetchBoardDoc(id);
       if (period === 'daily') state.boardsCount.daily = Object.keys(state.lbMap).length;
       if (period === 'global') state.boardsCount.global = Object.keys(state.lbMap).length;
       renderBoard();
@@ -331,8 +343,8 @@
     showAuth(false);
     try {
       const [curBoard, globalBoard, dailyBoard, lobby, duels] = await Promise.all([
-        fetchDoc(`leaderboards/${encodeURIComponent(boardIdFor(state.period))}`),
-        state.period === 'global' ? Promise.resolve(null) : fetchDoc('leaderboards/global'),
+        fetchBoardDoc(boardIdFor(state.period)),
+        state.period === 'global' ? Promise.resolve(null) : fetchBoardDoc('global'),
         state.period === 'daily' ? Promise.resolve(null) : fetchDoc(`leaderboards/${encodeURIComponent(boardIdFor('daily'))}`),
         fetchDoc('stats/duel-lobby'),
         fetchRecentDuels()
