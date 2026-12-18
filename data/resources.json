@@ -6511,56 +6511,56 @@
     {
       "id": "litmus",
       "name": "Litmus Amateur",
-      "min": 6,
+      "min": 10,
       "color": "#E15B64",
       "note": "Just testing the waters to see if you turn red or blue."
     },
     {
       "id": "vernier",
       "name": "Vernier Caliper",
-      "min": 7,
+      "min": 15,
       "color": "#84BA5B",
       "note": "Getting precise with your measurements."
     },
     {
       "id": "latent",
       "name": "Latent Heat",
-      "min": 8,
+      "min": 20,
       "color": "#F4A261",
       "note": "The energy is building up inside, even if it's not showing as a temperature change yet."
     },
     {
       "id": "nested",
       "name": "Nested Loop",
-      "min": 9,
+      "min": 25,
       "color": "#4EA8DE",
       "note": "You are officially stuck in a deep, repetitive study cycle."
     },
     {
       "id": "aqua",
       "name": "Aqua Regia",
-      "min": 10,
+      "min": 30,
       "color": "#E76F51",
       "note": "Highly concentrated and strong enough to dissolve the toughest problems."
     },
     {
       "id": "tir",
       "name": "Total Internal Reflection",
-      "min": 15,
+      "min": 35,
       "color": "#00F5D4",
       "note": "Brilliant, sharp, and keeping 100% of the knowledge trapped inside your brain."
     },
     {
       "id": "overload",
       "name": "Overloaded Method",
-      "min": 20,
+      "min": 40,
       "color": "#9B5DE5",
       "note": "You have so much capacity, you can handle multiple parameters at once."
     },
     {
       "id": "decay",
       "name": "Radioactive Decay",
-      "min": 25,
+      "min": 45,
       "color": "#CCFF00",
       "note": "You are breaking down massive syllabus chunks at an unstoppable half-life speed."
     },
