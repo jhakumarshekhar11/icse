@@ -124,11 +124,13 @@
   function toast(msg) {
     const hostEl = document.getElementById('toasts');
     if (!hostEl) return;
+    const err = /(fail|could not|cannot|not found|enter |cancel|denied|not allowed)/i.test(msg);
     const t = document.createElement('div');
-    t.className = 'toast';
-    t.textContent = msg;
+    t.className = 'toast' + (err ? ' err' : '');
+    t.textContent = msg; t.title = 'Tap to dismiss';
+    t.addEventListener('click', () => t.remove());
     hostEl.appendChild(t);
-    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 280); }, 2800);
+    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 280); }, err ? 9000 : 3200);
   }
 
   /* ---------- UI Shell ---------- */
@@ -149,10 +151,15 @@
 
       <div class="glass tax-card" id="arAuthBox" hidden style="margin-bottom:16px">
         <div class="tax-head">
-          <h2>Connect Firebase Account</h2>
+          <h2>Sign in to Firebase</h2>
           <button class="btn btn-primary" id="arConnectBtn" type="button">Sign in with Google</button>
         </div>
-        <p class="hint">Leaderboards and Duels are locked to signed-in verified accounts in Firestore rules. Connect your Firebase Google account to inspect them here.</p>
+        <p class="hint">This tab reads student data from Firebase, which has its own sign-in, separate from your GitHub token. Use your own Google account. The rules only let verified accounts read the leaderboards and duels.</p>
+      </div>
+
+      <div class="glass tax-card ar-err" id="arErr" role="alert" hidden>
+        <p><b>The Arena could not load.</b> <span id="arErrMsg"></span></p>
+        <button class="btn" id="arRetryBtn" type="button">Try again</button>
       </div>
 
       <div id="arContent">
@@ -169,8 +176,8 @@
           </div>
           <div class="tbl-wrap" style="margin-top:10px">
             <table class="tbl ar-lb">
-              <thead><tr><th>#</th><th>Nickname</th><th>UID</th><th>XP</th><th>Exams</th><th>Duel Wins</th><th>Streak</th><th>Updated</th></tr></thead>
-              <tbody id="arLbRows"><tr><td colspan="8" class="hint">Click Refresh to load…</td></tr></tbody>
+              <thead><tr><th>#</th><th>Nickname</th><th>UID</th><th>XP</th><th>Exams</th><th>Duel Wins</th><th>Streak</th><th>Updated</th><th><span class="sr">Actions</span></th></tr></thead>
+              <tbody id="arLbRows"><tr><td colspan="9" class="hint">Loading…</td></tr></tbody>
             </table>
           </div>
         </div>
@@ -209,6 +216,8 @@
       renderBoard();
     });
     document.getElementById('arRefreshBtn').addEventListener('click', () => loadAll());
+    document.getElementById('arRetryBtn').addEventListener('click', () => loadAll());
+    document.getElementById('arLbRows').addEventListener('click', onBoardAction);
     document.getElementById('arPruneBtn').addEventListener('click', pruneStaleLobby);
     document.getElementById('arConnectBtn').addEventListener('click', async () => {
       try {
@@ -340,7 +349,7 @@
   async function loadAll() {
     if (state.loading) return;
     state.loading = true;
-    showAuth(false);
+    showAuth(false); document.getElementById('arErr').hidden = true;
     try {
       const [curBoard, globalBoard, dailyBoard, lobby, duels] = await Promise.all([
         fetchBoardDoc(boardIdFor(state.period)),
@@ -362,7 +371,12 @@
       renderDuels();
     } catch (e) {
       if (e.message === 'AUTH_NEEDED') showAuth(true);
-      else toast(`Arena load failed: ${e.message}`);
+      else {
+        const msg = /not configured/i.test(e.message) ? 'Firebase is not set up for this site (firebase-config.js has no keys).' : e.message;
+        document.getElementById('arErrMsg').textContent = msg; document.getElementById('arErr').hidden = false;
+        document.getElementById('arLbRows').innerHTML = '<tr><td colspan="9" class="hint">Could not load. See the message above.</td></tr>';
+        document.getElementById('arLobbyList').innerHTML = `<p class="hint">Could not load.</p>`; document.getElementById('arDuelsList').innerHTML = `<p class="hint">Could not load.</p>`;
+      }
     } finally {
       state.loading = false;
     }
@@ -396,7 +410,7 @@
 
     const tb = document.getElementById('arLbRows');
     if (!rows.length) {
-      tb.innerHTML = '<tr><td colspan="8" class="hint">No entries on this board yet.</td></tr>';
+      tb.innerHTML = '<tr><td colspan="9" class="hint">No entries on this board yet.</td></tr>';
       return;
     }
     tb.innerHTML = rows.slice(0, 150).map((r) => `
@@ -409,7 +423,37 @@
         <td data-l="Wins">${r.dw}</td>
         <td data-l="Streak">${r.st}d</td>
         <td class="ar-when">${esc(fmtAgo(r.at))}</td>
+        <td class="ar-act"><button class="btn sm" type="button" data-ar-copy="${esc(r.uid)}" title="Copy this student's user ID (to ban them in firestore.rules)">Copy ID</button> <button class="btn sm danger" type="button" data-ar-rm="${esc(r.uid)}" data-nick="${esc(r.n)}">Remove</button></td>
       </tr>`).join('');
+  }
+
+  // Moderation: remove one student's entry from the board on screen (all shards of the all-time board).
+  // It needs the admin rule in firestore.rules; without it Firebase refuses and we say so.
+  async function removeBoardEntry(uid) {
+    const headers = await authHeaders(true);
+    const id = boardIdFor(state.period);
+    const ids = state.period === 'global' ? ['global', 'global-2', 'global-3', 'global-4'] : [id];
+    let removed = false;
+    for (const bid of ids) {
+      const doc = await fetchDoc(`leaderboards/${encodeURIComponent(bid)}`);
+      if (!doc || !(uid in doc)) continue;
+      const res = await fetch(`${DB_BASE}/leaderboards/${encodeURIComponent(bid)}?updateMask.fieldPaths=${encodeURIComponent(uid)}`, { method: 'PATCH', headers, body: JSON.stringify({ fields: {} }) });
+      if (res.status === 403) throw new Error('Firebase refused. Add your Google email to adminEmails() in firestore.rules and publish it.');
+      if (!res.ok) throw new Error(`Firestore ${res.status}`);
+      removed = true;
+    }
+    return removed;
+  }
+  async function onBoardAction(e) {
+    const cp = e.target.closest('[data-ar-copy]'), rm = e.target.closest('[data-ar-rm]');
+    if (cp) { try { await navigator.clipboard.writeText(cp.dataset.arCopy); toast('User ID copied'); } catch { toast('Could not copy the user ID.'); } return; }
+    if (!rm) return;
+    const UI = root.ADM_UI, nick = rm.dataset.nick, uid = rm.dataset.arRm;
+    const ok = UI ? await UI.confirmDialog({ title: `Remove ${nick} from this board?`, body: '<p>Their entry is deleted from this board only. It comes back the next time they sync unless they change their nickname. To keep someone off for good, use <b>Copy ID</b> and add it to <code>bannedUids()</code> in firestore.rules.</p>', ok: 'Remove entry', danger: true }) : confirm(`Remove ${nick} from this board?`);
+    if (!ok) return;
+    try {
+      if (await removeBoardEntry(uid)) { delete state.lbMap[uid]; renderBoard(); toast(`Removed ${nick}.`); } else toast('That entry was already gone.');
+    } catch (err) { toast(err.message || 'Could not remove this entry.'); }
   }
 
   function renderLobby() {

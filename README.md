@@ -214,10 +214,10 @@ Only accounts listed in `allowedUsers` (in `admin-config.js`) are accepted. The 
 | Tab | What I can do |
 | --- | --- |
 | **Upload** | Drop a PDF. Subject, type, year and title are guessed from the file name. Keywords, a one-line description, time allowed, total marks and the marking scheme page are read from the PDF. A live preview shows the card. **Publish** or **Save as draft**. |
-| **Library** | Search, filter by subject, type, year or status, sort by update, upload order or site order. Preview in the reader, edit, delete, or select several for bulk edit and delete. A **Timer** badge marks papers that get a timed exam. |
-| **Subjects and types** | Add, rename and recolour subjects (with numeric and alpha codes), manage types, and set **Timed exam defaults** per subject. |
+| **Library** | Search, filter by subject, type, year or status (**Clear filters** resets them), sort by update, upload order or site order. Shows 60 papers at a time with **Show more**. Preview in the reader (with a Cancel button), edit, delete, or select several for bulk edit and delete. Edit and Delete stay visible at the right edge. A **Timer** badge marks papers that get a timed exam: *auto* means time, marks and marking scheme are read from the PDF when a student starts, *fixed* means you set them. |
+| **Subjects and types** | Add, rename and recolour subjects (with numeric and alpha codes), manage types, and set **Timed exam defaults** per subject. Use the arrows to **reorder**. A subject or type that papers still use has a **Move…** button that sends its papers elsewhere in one commit, after which it can be removed. A mistake in a field outlines that field and jumps to it. |
 | **Upload, bulk** | The Upload tab also has **Bulk upload**: queue many PDFs of one type, check each row, then publish or save them all as drafts in one commit. |
-| **Activity** | Recent uploads and the Git history, with links to each commit, the ads poll result, and the newest missing-paper requests. |
+| **Activity** | Recent uploads and the Git history, with links to each commit, the ads poll result, and the newest 100 missing-paper requests. Each request has **Upload this paper** (opens the upload form with subject and year filled in), **Copy** and **Hide**. Hide is remembered in this browser only, because the rules do not allow deleting requests. |
 | **Analytics** | Google Analytics numbers. See [Analytics page](#analytics-page). |
 | **Arena** | The Student Hub's leaderboards, open lobby and recent duels. See [Student Hub](#student-hub-leaderboards-and-duels). |
 
@@ -225,6 +225,12 @@ The top bar has **Undo last change** (reverts the latest `[admin]` commit as a n
 
 ### Good to know
 
+- **Tabs have addresses** (`/admin/#library`). Back, refresh and bookmarks work, and signing in again returns you to the tab you were on. A dot on a tab means it holds changes that are not saved yet.
+- **When is it live?** After every save, a chip in the header shows **Deploying…** and turns to **Live on the site ✓** once the public site serves your change. After 8 minutes without it, the chip says so; check the deployment in Cloudflare Pages.
+- **Idle sign-out** always warns for 30 seconds first ("Still there?") with a button to stay signed in, whether or not anything is unsaved.
+- **Messages.** Confirmations disappear after a few seconds; problems stay about 9 seconds. Tap any message to dismiss it.
+- **Forms point at the problem.** In the upload and edit forms the fields that block saving are outlined, and Publish jumps to the first one. Warnings in the "Publish with warnings?" box have a **Fix** button. Fields guessed from the file name are marked "from file name" until you edit them. Choosing several PDFs while a single form is half filled asks before switching to bulk upload, and **Suggest from PDF** and **Read from the PDF** ask before replacing a description or exam settings you set yourself.
+- **Delete** explains that shared links break and that the paper leaves students' saved lists, and offers **Move to drafts** as the safer choice.
 - **Drafts** are hidden from the public list, but the PDF is still reachable by its direct address. Never put anything private in a draft.
 - **Replacing a PDF** saves it under a new name (`-v2`, `-v3`) so old caches never serve the wrong file, and deletes the old one.
 - **Branch:** the admin commits to the branch in `admin-config.js` (`website`). If it ever commits to `main`, that file has the wrong `branch`.
@@ -549,7 +555,12 @@ Signing out clears the open duel, lists and cached boards from the page.
 
 ### Admin: Arena tab
 
-Press **Sign in with Google** on the tab (rules allow any verified account to read the boards, so use your own). It shows how many students are ranked, active today, open lobby entries and recent duels; the leaderboards by period with a filter (rank stays the true rank while filtering); the open lobby with **Remove** and **Prune stale**; and recent duels, with a code box to inspect one. A failed removal says so.
+Press **Sign in with Google** on the tab (rules allow any verified account to read the boards, so use your own). It shows how many students are ranked, active today, open lobby entries and recent duels; the leaderboards by period with a filter (rank stays the true rank while filtering); the open lobby with **Remove** and **Prune stale**; and recent duels, with a code box to inspect one. A failed removal says so. If the Arena cannot load, a message stays on the tab with **Try again** (a pop-up used to vanish). Why a separate sign-in: this tab reads Firebase, which has its own Google sign-in, apart from your GitHub token.
+
+**Moderation.** Each leaderboard row has **Remove** (deletes that student's entry from the board on screen, including every all-time shard) and **Copy ID**. Two small lists in `firestore.rules` make these work:
+
+- `isAdmin()` holds your own verified Google email (replace `REPLACE_WITH_YOUR_GOOGLE_EMAIL`). Until you do, Remove is refused and the tab says so.
+- `bannedUids()` is empty. A removed student returns on their next sync, so to keep someone off for good, paste their ID (from **Copy ID**) into that list and publish the rules. A banned account can no longer read or write leaderboards, the lobby or duels.
 
 ### Firestore documents and rules
 
@@ -558,7 +569,7 @@ Press **Sign in with Google** on the tab (rules allow any verified account to re
 | Document | Who | What |
 | --- | --- | --- |
 | `users/{uid}` | That student only | `saved`, `history` (300), `progress` (100), `duels` (50), `prefs` (10 keys). |
-| `leaderboards/{boardId}` | Verified students read; each writes only their own entry | One map per board, keyed by uid: `n`, `xp`, `ex`, `dw`, `st`, `at`. `at` must be within 10 minutes of the server clock. |
+| `leaderboards/{boardId}` | Verified students read; each writes only their own entry. Your admin account (`isAdmin()`) can also delete one entry. Accounts in `bannedUids()` are shut out. | One map per board, keyed by uid: `n`, `xp`, `ex`, `dw`, `st`, `at`. `at` must be within 10 minutes of the server clock. |
 | `stats/duel-lobby` | Verified students | Open public duels. One add per write (an item you own, or a released or expired one that matches the real duel); anyone verified can remove entries. |
 | `duels/{code}` | Verified students | `open`, then `claimed` (4 h lock, time checked against the server), then `done` (only by the opponent who holds the lock). |
 | `stats/downloads`, `stats/activity`, `stats/poll`, `stats/live` | Anyone | Counters that go up by 1 per write, the poll, and live viewers. |
@@ -601,6 +612,8 @@ node scripts/check-links.js      # every PDF path in resources.json exists, no d
 | Google sign-in popup does not appear | Allow popups for the site. The site falls back to a redirect on browsers that block them. |
 | Leaderboard says sync failed | The newest `firestore.rules` is not published, or the device clock is more than 10 minutes wrong. Press F12, Console, for the reason. |
 | A duel cannot be submitted | The exam must be on the same paper, **started after accepting**, and have a score (add it in History). The lock lasts 4 hours. |
+| Arena: "Firebase refused" when removing an entry | Your Google email is not in `isAdmin()` in `firestore.rules`, or the new rules are not published. |
+| Header shows "Not live yet" | The site still serves the old list 8 minutes after your save. Open the deployment in Cloudflare Pages and check the build. |
 | Admin says "changed somewhere else" | Another tab or person saved subjects, types or tiers first. Reload the page and redo the change. |
 | The library page is blank | Almost always blocked cookies or storage in a private or in-app browser. The page now still loads; if it does not, press F12, Console. |
 | A PDF will not load | Check the `file` path in `resources.json` and that the file is in `pdfs/` on the `website` branch. |

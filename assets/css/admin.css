@@ -619,3 +619,113 @@ html[data-theme="light"] .badge.req-b { background: rgba(0, 0, 0, 0.05); }
 @media (max-width: 760px) {
   #arenaHost .tax-head { flex-wrap: wrap; }
 }
+
+@media (max-width: 760px) {
+  html { overflow-x: clip; }
+  .adm-main { overflow-x: clip; }
+  /* section tabs: a 3 x 2 grid that fits the screen, instead of a strip you have to pan */
+  .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; overflow: visible; }
+  .tabs button { min-height: 44px; height: auto; padding: 4px 6px; font-size: 0.84rem; line-height: 1.15; white-space: normal; }
+}
+@media (max-width: 760px) {
+  .tbl.ar-lb .ar-xp { white-space: nowrap; }
+  .tbl.ar-lb .ar-xp::before { content: none; }
+  .tbl.ar-lb td[data-l]:not(.ar-xp)::before { display: inline; margin-right: 4px; }
+  .tbl.ar-lb td[data-l]:not(.ar-xp) { white-space: nowrap; }
+}
+
+/* ---------- UX pass ---------- */
+.adm [hidden] { display: none !important; }
+
+/* deploy status in the header */
+.chip.dep { font-size: 0.78rem; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.chip.dep.busy { border-color: #f5a524; color: #f5c46a; }
+.chip.dep.ok { border-color: #3ec97f; color: #7ee2a8; }
+.chip.dep.warn { border-color: #ff8a8a; color: #ffb4b4; }
+html[data-theme="light"] .chip.dep.busy { color: #9a6200; }
+html[data-theme="light"] .chip.dep.ok { color: #0f7a43; }
+html[data-theme="light"] .chip.dep.warn { color: #b42318; }
+
+/* a dot on a tab with unsaved changes */
+.tabs button[data-dirty]::after { content: ""; display: inline-block; width: 8px; height: 8px; margin-left: 7px; border-radius: 50%; background: #f5a524; vertical-align: middle; }
+
+/* problems stay readable and can be tapped away */
+#toasts .toast { pointer-events: auto; cursor: pointer; }
+#toasts .toast.err { border-color: #ff8a8a; }
+.busy .slow { display: block; margin-top: 6px; }
+.dlg .row-acts [data-cancel] { margin-left: auto; }
+
+/* library: keep Edit and Delete visible, give titles room, tighter rows */
+.tbl { min-width: 960px; }
+.tbl td, .tbl th { padding: 9px 12px; }
+.tbl .c-title { min-width: 260px; width: 32%; }
+.tbl .c-act { position: sticky; right: 0; z-index: 2; background: rgba(24, 24, 28, 0.97); box-shadow: -14px 0 14px -14px rgba(0, 0, 0, 0.6); }
+.tbl thead .c-act { background: rgba(24, 24, 28, 0.97); }
+html[data-theme="light"] .tbl .c-act, html[data-theme="light"] .tbl thead .c-act { background: rgba(250, 250, 250, 0.97); box-shadow: -14px 0 14px -14px rgba(0, 0, 0, 0.25); }
+.tbl .c-live, .tbl .c-exam, .tbl .c-open, .tbl .c-dl { width: 1%; }
+.tbl .more-row td { text-align: center; padding: 16px; }
+.lib-tools { grid-template-columns: minmax(200px, 2fr) repeat(3, minmax(120px, 1fr)) minmax(190px, 1.3fr) minmax(130px, 1fr) auto; }
+.lib-tools select { text-overflow: ellipsis; }
+@media (max-width: 980px) { .lib-tools { grid-template-columns: 1fr 1fr; } }
+
+/* phone: the top buttons carry their words */
+@media (max-width: 760px) {
+  .adm-bar { flex-wrap: wrap; row-gap: 8px; }
+  .adm-bar .grow { display: none; }
+  .adm-bar .brand { flex: 1 1 auto; }
+  .adm-bar .btn { flex: 1 1 calc(33.3% - 6px); width: auto; min-width: 0; height: 44px; padding: 0 8px; gap: 6px; font-size: 0.8rem; border-radius: 13px; }
+  .adm-bar .lb { display: inline; }
+  .adm-bar .chip.dep { order: 1; }
+  #toasts .toast { max-width: calc(100vw - 32px); }
+}
+
+/* editor: guessed fields, empty drop zone, sticky action bar on phones */
+.field.guessed > label::after { content: " \00b7 from file name"; color: #f5a524; font-weight: 500; font-size: 0.78rem; }
+html[data-theme="light"] .field.guessed > label::after { color: #9a6200; }
+.field.guessed input, .field.guessed select { border-style: dashed; }
+.drop.bad { border-color: #ff8a8a; }
+.xf input[aria-invalid="true"] { border-color: #ff8a8a; }
+@media (max-width: 760px) {
+  #uploadHost .ed-actions, #uploadHost .bulk-actions { position: sticky; bottom: 0; z-index: 6; margin: 0 -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: rgba(20, 20, 24, 0.96); border-top: 1px solid var(--line); border-radius: 0; }
+  #uploadHost .ed-actions .btn { flex: 1 1 auto; }
+  html[data-theme="light"] #uploadHost .ed-actions, html[data-theme="light"] #uploadHost .bulk-actions { background: rgba(255, 255, 255, 0.96); }
+}
+
+/* subjects and types: reorder and move */
+.trow .acts { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.trow .ib.mv { width: 34px; height: 34px; }
+.trow .ib.mv[disabled] { opacity: 0.3; }
+.trow input[aria-invalid="true"] { border-color: #ff8a8a; }
+@media (max-width: 760px) {
+  .trow:not(.type) .cnt { grid-column: 1 / 3; grid-row: 3; align-self: center; }
+  .trow:not(.type) .acts { grid-column: 3 / 5; grid-row: 3; justify-self: end; }
+  .trow:not(.type) .ib.del, .trow:not(.type) .ib.mv { width: 44px; height: 46px; grid-column: auto; grid-row: auto; }
+  .trow.type { grid-template-columns: minmax(0, 1fr) auto; }
+  .trow.type .cnt { grid-column: 1; grid-row: 2; text-align: left; align-self: center; }
+  .trow.type .acts { grid-column: 2; grid-row: 2; }
+  .trow.type input { grid-column: 1 / -1; grid-row: 1; }
+  .trow .ib.mv { width: 44px; height: 46px; }
+}
+
+/* requests */
+.req-tools { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+.req-item.is-hidden { opacity: 0.55; }
+.req-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+@media (max-width: 760px) { .req-acts .btn { min-height: 40px; } }
+
+/* arena */
+.ar-err { margin-bottom: 16px; border-color: #ff8a8a; }
+.ar-err p { margin: 0 0 10px; }
+.tbl.ar-lb .ar-act { white-space: nowrap; text-align: right; }
+@media (max-width: 760px) {
+  .tbl.ar-lb .ar-act { grid-area: 4 / 1 / 5 / 6; justify-self: end; display: flex; gap: 8px; }
+  .tbl.ar-lb .ar-act .btn { min-height: 40px; }
+}
+
+@media (max-width: 760px) {
+  .lib-tools #fSort { grid-column: 1 / -1; }
+  .trow:not(.type) .cnt { grid-column: 1 / -1; grid-row: 3; }
+  .trow:not(.type) .acts { grid-column: 1 / -1; grid-row: 4; justify-self: end; }
+  .trow.type .cnt { grid-column: 1 / -1; grid-row: 2; }
+  .trow.type .acts { grid-column: 1 / -1; grid-row: 3; justify-self: end; }
+}

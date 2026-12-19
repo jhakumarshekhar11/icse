@@ -16,7 +16,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet"></noscript>
   <link rel="stylesheet" href="/assets/css/style.css">
-  <link rel="stylesheet" href="/assets/css/admin.css">
+  <link rel="stylesheet" href="/assets/css/admin.css?v=3">
 </head>
 <body class="adm">
 
@@ -86,6 +86,7 @@
         <a class="brand" href="/">ICSE <span>Admin</span></a>
         <div class="grow"></div>
         <span class="who" id="who"></span>
+        <span class="chip dep" id="deployChip" role="status" hidden></span>
         <button class="btn theme-btn" id="themeBtn" type="button" aria-label="Switch to light mode" title="Switch to light mode"><svg class="ic i-sun"><use href="#i-sun"/></svg><svg class="ic i-moon"><use href="#i-moon"/></svg><span class="lb">Theme</span></button>
         <button class="btn" id="undoBtn" type="button" disabled aria-label="Undo last change" title="Undo last change"><svg class="ic"><use href="#i-undo"/></svg><span class="lb">Undo last change</span></button>
         <button class="btn" id="exportBtn" type="button" aria-label="Export JSON backup" title="Export JSON backup"><svg class="ic"><use href="#i-download"/></svg><span class="lb">Export JSON</span></button>
@@ -115,6 +116,7 @@
           <select id="fStatus" aria-label="Status">
             <option value="">All statuses</option><option value="live">Live</option><option value="draft">Draft</option><option value="timer">Has a timer</option>
           </select>
+          <button class="btn sm" id="fClear" type="button" hidden>Clear filters</button>
         </div>
         <div class="lib-stats glass" id="libStats" aria-label="Counter totals">
           <div class="lib-stat"><span class="lb">Downloads</span><b id="stDl">0</b></div>
@@ -249,7 +251,7 @@
 <script defer src="/assets/js/admin-keywords.js"></script>
 <script defer src="/assets/js/admin.js"></script>
 <script defer src="/assets/js/admin-analytics.js"></script>
-<script defer src="/assets/js/admin-arena.js"></script>
+<script defer src="/assets/js/admin-arena.js?v=3"></script>
 <script defer src="/assets/js/to-top.js"></script>
 </body>
 </html>
