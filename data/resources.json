@@ -6483,29 +6483,6 @@
         "relative moles",
         "chemical equation"
       ]
-    },
-    {
-      "id": "chemistry-2027-formula-sheet-2",
-      "title": "ICSE Mole Concept And Stoichiometry Formula Sheet",
-      "subject": "chemistry",
-      "class": "X",
-      "type": "Formula Sheets",
-      "year": 2027,
-      "file": "/pdfs/chemistry-2027-formula-sheet-2.pdf",
-      "pages": 5,
-      "size_kb": 220,
-      "added": "2026-12-19",
-      "updated": "2026-12-19",
-      "downloads": 0,
-      "description": "Formula Sheets for Chemistry 2027. Covers stoichiometry and mole concept.",
-      "tags": [
-        "molecular mass",
-        "atomic mass",
-        "stoichiometry",
-        "mole concept",
-        "vapour density",
-        "molecule"
-      ]
     }
   ],
   "examDefaults": {
