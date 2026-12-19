@@ -176,7 +176,6 @@
     $('#who').textContent = 'Signed in as ' + user.login;
     $('#login').hidden = true; $('#console').hidden = false;
     await reload();
-    mountUpload();
     show('upload');
     loadCounts(); refreshHead();
   }
@@ -197,10 +196,11 @@
     const actFresh = !force && cAct && Date.now() - cAct.t < ttl;
     if (dlFresh) state.live = cDl.v || {};
     if (actFresh) { state.opens = cAct.o || {}; state.exams = cAct.e || {}; }
+    const soft = (p) => Promise.resolve(p).catch(() => null);   // one failing counter must not block the others
     const [v, a, w] = await Promise.all([
-      dlFresh ? Promise.resolve(null) : C.fetchAll(),
-      actFresh ? Promise.resolve(null) : (C.fetchActivity ? C.fetchActivity() : Promise.resolve(null)),
-      C.fetchWatching ? C.fetchWatching(force) : Promise.resolve(null)
+      dlFresh ? Promise.resolve(null) : soft(C.fetchAll()),
+      actFresh ? Promise.resolve(null) : (C.fetchActivity ? soft(C.fetchActivity()) : Promise.resolve(null)),
+      C.fetchWatching ? soft(C.fetchWatching(force)) : Promise.resolve(null)
     ]);
     if (v) { state.live = v; try { localStorage.setItem('icse:counts2', JSON.stringify({ t: Date.now(), v })); } catch { /* ignore */ } }
     else if (!dlFresh && cDl) state.live = cDl.v || {};
@@ -242,7 +242,7 @@
       if (v === undefined) return;
       o[k] = v;
     });
-    Object.keys(r).forEach((k) => { if (!(k in o) && !ORDER.includes(k) && !k.startsWith('_') && k !== 'subject_name' && k !== 'accent') o[k] = r[k]; });
+    Object.keys(r).forEach((k) => { if (!(k in o) && !ORDER.includes(k) && !k.startsWith('_') && k !== 'subject_name' && k !== 'accent' && k !== 'popular') o[k] = r[k]; });
     return o;
   }
 
@@ -263,6 +263,8 @@
     renderAll(); refreshHead();
     return c;
   }
+  const pdfUrl = (id) => `/${AC.pdfDir}/${id}.pdf`;
+  const fileOwner = (path) => state.data.resources.find((r) => r.file === path);   // who already uses this PDF path
   const filePath = (r) => GH.repoPath(String(r.file).replace(/^\//, ''));
 
   /* ---------- guess from file name ---------- */
@@ -459,7 +461,7 @@
       if (parts.length === 2) { const t = v.type && v.type !== 'Question Papers' ? slug(v.type.replace(/s$/, '')) : ''; return slug(parts.join('-') + (t ? '-' + t : '')); }
       return slug(v.title).slice(0, 48) || 'resource';
     }
-    const taken = (id) => state.data.resources.some((r) => r.id === id && (!edit || r.id !== res.id));
+    const taken = (id) => state.data.resources.some((r) => r.id === id && (!edit || r.id !== res.id)) || (!edit && !!fileOwner(pdfUrl(id)));
     function uniqueId(base) { let id = base, n = 2; while (taken(id)) id = base + '-' + n++; return id; }
 
     function check(forLive) {
@@ -646,9 +648,12 @@
       if (files[0]) takeFile(files[0]);
     });
 
+    let takeSeq = 0;
     async function takeFile(file) {
+      const mine = ++takeSeq;
       try {
         const info = await inspectPdf(file);
+        if (mine !== takeSeq) return;   // a newer file was chosen while this one was being read
         if (st.url) URL.revokeObjectURL(st.url);
         st.file = file; st.pdf = info; st.url = URL.createObjectURL(file);
         el('info').hidden = false; el('clear').hidden = false;
@@ -725,7 +730,7 @@
         step('Reading the PDF');
         const b64 = await GH.fileToBase64(st.file);
         return commitMutation(`Add: ${v.title}${asDraft ? ' (draft)' : ''}`, (data) => {
-          if (data.resources.some((x) => x.id === v.id)) throw new Error('This link name was just taken by another change. Pick a different one.');
+          if (data.resources.some((x) => x.id === v.id || x.file === r.file)) throw new Error('This link name was just taken by another change. Pick a different one.');
           data.resources.push(r); return data;
         }, { upserts: [{ path: filePath(r), base64: b64 }] }, step);
       });
@@ -851,7 +856,7 @@
 
     function idTakenElsewhere(id, excludeKey) {
       if (!id) return false;
-      if (state.data.resources.some((r) => r.id === id)) return true;
+      if (state.data.resources.some((r) => r.id === id) || fileOwner(pdfUrl(id))) return true;
       return st.items.some((it) => it.key !== excludeKey && it.status === 'ready' && it.id === id);
     }
 
@@ -930,7 +935,7 @@
       else if (yr < 1990 || yr > 2100) errors.push('Year must be between 1990 and 2100.');
       else if (yr > new Date().getFullYear() + 1) warnings.push(`Year ${yr} is in the future.`);
       if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) errors.push('Link name: lowercase letters, numbers and single hyphens only.');
-      else if (state.data.resources.some((r) => r.id === id)) errors.push(`Link name “${id}” is already used on the site.`);
+      else if (state.data.resources.some((r) => r.id === id) || fileOwner(pdfUrl(id))) errors.push(`Link name “${id}” is already used on the site.`);
       else if (st.items.some((o) => o.key !== it.key && o.status === 'ready' && o.id === id)) errors.push(`Link name “${id}” is duplicated in this batch.`);
       if (title && state.data.resources.some((r) => r.title.trim().toLowerCase() === title.toLowerCase())) warnings.push('Another resource on the site already has this title.');
       if (isPaperType(st.type)) {
@@ -1349,8 +1354,8 @@
       try {
         const c = await withBusy(asDraft ? `Saving ${plural(ready.length, 'draft')}` : `Publishing ${plural(ready.length, 'paper')}`, (step) =>
           commitMutation(`Bulk add: ${label}${asDraft ? ' (draft)' : ''}`, (data) => {
-            const existing = new Set(data.resources.map((x) => x.id));
-            const clash = newResources.find((r) => existing.has(r.id));
+            const existing = new Set(data.resources.map((x) => x.id)), files = new Set(data.resources.map((x) => x.file));
+            const clash = newResources.find((r) => existing.has(r.id) || files.has(r.file));
             if (clash) throw new Error(`The link name “${clash.id}” was just taken by another change. Edit it and try again.`);
             newResources.forEach((r) => data.resources.push(r));
             return data;
@@ -1588,6 +1593,9 @@
           data.resources.forEach((r) => {
             if (!ids.includes(r.id)) return;
             if (p.subject) r.subject = p.subject; if (p.type) r.type = p.type; if (p.year) r.year = p.year;
+            if (p.type) {   // exam settings only make sense on paper types, and a marking-scheme page only on types that have one
+              if (!isPaperType(r.type)) { delete r.minutes; delete r.marks; delete r.msFrom; } else if (noSchemeType(r.type)) delete r.msFrom;
+            }
             if (p.tier) { r.tier = p.tier === 'auto' ? undefined : p.tier; delete r.popular; }
             if (p.status) r.draft = p.status === 'draft';
             r.updated = today();
@@ -1633,7 +1641,9 @@
     state.tax = {
       subjects: state.data.subjects.map((s) => ({ id: s.id, name: s.name, accent: s.accent, code: s.code || '', altCode: s.altCode || '', isNew: false })),
       types: state.data.types.map((t) => ({ orig: t, name: t })), dirty: false,
-      removedNames: []   // names of subjects/types removed from this draft so far, for the confirm on Save
+      removedNames: [],   // names of subjects/types removed from this draft so far, for the confirm on Save
+      removedTypes: [],   // original names of removed types
+      base: JSON.stringify([state.data.subjects, state.data.types])   // what this draft started from
     };
     renderTax();
   }
@@ -1679,7 +1689,7 @@
   $('#typeList').addEventListener('click', (e) => {
     const b = e.target.closest('[data-k="del"]'); if (!b || b.disabled) return;
     const removed = state.tax.types.splice(b.closest('.trow').dataset.i, 1)[0];
-    if (removed && removed.orig) state.tax.removedNames.push(removed.name || '(unnamed type)');
+    if (removed && removed.orig) { state.tax.removedNames.push(removed.name || '(unnamed type)'); state.tax.removedTypes.push(removed.orig); }
     dirty(); renderTax();
   });
   $('#addSubject').addEventListener('click', () => {
@@ -1710,8 +1720,21 @@
       });
       if (!ok) return;
     }
+    // Timed exams, the no-marking-scheme rule and the title pattern are tied to these type names in config.js
+    const special = new Set([].concat((CFG.exam || {}).types || [], (CFG.exam || {}).noSchemeTypes || [], ['Specimen Papers', 'Previous Year Papers']));
+    const hit = t.types.filter((x) => x.orig && special.has(x.orig) && x.name.trim() !== x.orig).map((x) => `${x.orig} → ${x.name.trim()} (renamed)`)
+      .concat(t.removedTypes.filter((n) => special.has(n)).map((n) => `${n} (removed)`));
+    if (hit.length) {
+      const ok = await confirmDialog({ title: 'This changes how timed exams work', body: `<p>${hit.map(esc).join('<br>')}</p><p>The Timed exam button, the “no marking scheme” rule and automatic titles are tied to these exact names in <b>config.js</b>. After this change, papers of the renamed type lose their timer until config.js is updated to match.</p>`, ok: 'Save anyway', danger: true });
+      if (!ok) return;
+    }
     try {
       await withBusy('Saving subjects and types', (step) => commitMutation('Update subjects and types', (data) => {
+        // someone else (another tab or admin) changed subjects or types since this draft was opened: don't overwrite it
+        if (JSON.stringify([data.subjects, data.types]) !== t.base) throw new Error('Subjects or types were changed somewhere else since you opened this tab. Reload the page and make your changes again.');
+        const keepS = new Set(t.subjects.map((s) => s.id)), keepT = new Set(t.types.map((x) => x.name.trim()));
+        const orphan = data.resources.find((r) => r.subject && !keepS.has(r.subject));
+        if (orphan) throw new Error(`“${orphan.title}” still uses a subject you removed. Move it first.`);
         data.subjects = t.subjects.map((s) => {
           const o = { id: s.id, name: s.name.trim(), accent: s.accent };
           if (s.code.trim()) o.code = s.code.trim();
@@ -1721,6 +1744,8 @@
         const map = new Map(t.types.filter((x) => x.orig).map((x) => [x.orig, x.name.trim()]));
         data.types = t.types.map((x) => x.name.trim());
         data.resources.forEach((r) => { if (map.has(r.type)) r.type = map.get(r.type); });
+        const lost = data.resources.find((r) => r.type && !keepT.has(r.type));
+        if (lost) throw new Error(`“${lost.title}” still uses a type you removed. Move it first.`);
         return data;
       }, {}, step));
       state.tax.dirty = false; resetTax();
@@ -1736,7 +1761,8 @@
     state.tiers = {
       items: list.map((t) => ({ id: t.id, name: t.name, color: t.color || '#ffffff', min: t.min, note: t.note || '', code: !!t.code, isNew: false })),
       dirty: false,
-      removedNames: []   // names of tiers removed from this draft so far, for the confirm on Save
+      removedNames: [],   // names of tiers removed from this draft so far, for the confirm on Save
+      base: JSON.stringify(state.data.tiers || null)
     };
     renderTiers();
   }
@@ -1783,8 +1809,12 @@
     const rows = $$('#tierList .trow'); rows[rows.length - 1].querySelector('[data-k="name"]').focus();
   });
   $('#tierDefault').addEventListener('click', () => {
+    // the built-in list may not contain a tier that papers are pinned to; that would leave them with a dead badge
+    const keep = new Set(CFG.defaultTiers.map((x) => x.id));
+    const pinned = state.data.resources.filter((r) => r.tier && !keep.has(r.tier)).length;
+    if (pinned) return toast(`${plural(pinned, 'resource')} use a tier that the built-in list does not have. Move them to another badge first.`);
     const removedNames = state.tiers.removedNames.concat(state.tiers.items.filter((x) => !x.isNew).map((x) => x.name || '(unnamed tier)'));
-    state.tiers = { items: CFG.defaultTiers.map((t) => ({ id: t.id, name: t.name, color: t.color || '#ffffff', min: t.min, note: t.note || '', code: !!t.code, isNew: false })), dirty: true, removedNames };
+    state.tiers = { items: CFG.defaultTiers.map((t) => ({ id: t.id, name: t.name, color: t.color || '#ffffff', min: t.min, note: t.note || '', code: !!t.code, isNew: false })), dirty: true, removedNames, base: state.tiers.base };
     renderTiers(); toast('Built-in tiers loaded. Save to apply them.');
   });
   $('#tierReset').addEventListener('click', resetTiers);
@@ -1807,6 +1837,7 @@
     const sorted = [...t.items].sort((a, b) => a.min - b.min);
     try {
       await withBusy('Saving tiers', (step) => commitMutation('Update view tiers', (data) => {
+        if (JSON.stringify(data.tiers || null) !== t.base) throw new Error('The tiers were changed somewhere else since you opened this tab. Reload the page and try again.');
         data.tiers = sorted.map((x) => {
           const o = { id: x.id, name: x.name.trim(), min: x.min, color: x.color || '#ffffff' };
           if (x.note.trim()) o.note = x.note.trim();
@@ -1879,7 +1910,8 @@
     const C = window.ICSE_COUNTER;
     if (!C || !C.ready() || !C.fetchPoll) { box.innerHTML = '<p class="hint">Firebase is not configured.</p>'; return; }
     box.innerHTML = '<p class="hint">Loading poll…</p>';
-    const res = await C.fetchPoll();
+    let res = null;
+    try { res = await C.fetchPoll(); } catch { res = null; }
     if (!res) { box.innerHTML = '<p class="err">Could not load poll results from Firestore. Check your Firestore rules for stats/poll.</p>'; return; }
     const yes = res.yes || 0, no = res.no || 0, tot = yes + no;
     const yp = tot ? Math.round((yes / tot) * 100) : 0;
@@ -1902,7 +1934,8 @@
     const C = window.ICSE_COUNTER;
     if (!C || !C.ready() || !C.fetchRequests) { box.innerHTML = '<p class="hint">Firebase is not configured.</p>'; return; }
     box.innerHTML = '<p class="hint">Loading requests…</p>';
-    const list = await C.fetchRequests();
+    let list = null;
+    try { list = await C.fetchRequests(); } catch { list = null; }
     if (!list) { box.innerHTML = '<p class="err">Could not load requests from Firestore. Check your Firestore rules for requests.</p>'; return; }
     if (cnt) cnt.textContent = list.length;
     box.innerHTML = list.length ? list.map((r) => `
@@ -1911,7 +1944,7 @@
           <div class="req-meta">
             ${r.subject ? `<span class="badge req-b">${esc(r.subject)}</span>` : ''}
             ${r.year ? `<span class="badge req-b">${esc(r.year)}</span>` : ''}
-            <span class="req-at">${r.at ? esc(ago(new Date(r.at).toISOString())) : ''}</span>
+            <span class="req-at">${Number.isFinite(r.at) && r.at > 0 && r.at < 8.64e15 ? esc(ago(new Date(r.at).toISOString())) : ''}</span>
           </div>
           <p class="req-txt">${esc(r.text)}</p>
         </div>

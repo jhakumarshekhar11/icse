@@ -372,7 +372,7 @@
   function flushPage() {
     if (!S.res || !S.n) return;
     if (!S.noSave) store.set('icse:page:' + S.res.id, S.cur);
-    window.dispatchEvent(new CustomEvent('icse:progress', { detail: { rid: S.res.id, p: S.cur, n: S.n } }));   // account sync + "Continue"
+    window.dispatchEvent(new CustomEvent('icse:progress', { detail: { rid: S.res.id, p: S.cur, n: S.total || S.n } }));   // the paper's real length, even while an exam hides the marking scheme   // account sync + "Continue"
     App().pageChanged && App().pageChanged(S.cur);
   }
   // Called by Account when this exact paper is removed from "Continue where you left off", so the reader

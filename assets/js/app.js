@@ -1143,7 +1143,17 @@
 
   const nudgeDone = (k) => !!store.get(k, '');
   const markNudge = (k, v = '1') => { store.set(k, v); session.set(NUDGE.sess, '1'); };
-  const canNudge = () => !session.get(NUDGE.sess) && !document.querySelector('#toasts .toast.ask');
+  const isAdminUser = () => {
+    if (window.Account && Account.isAdmin && Account.isAdmin()) return true;
+    try { return localStorage.getItem('icse:is_admin') === '1'; } catch { return false; }
+  };
+  const canNudge = () => !isAdminUser() && !session.get(NUDGE.sess) && !document.querySelector('#toasts .toast.ask');
+  addEventListener('account:admin', (e) => {
+    if (e.detail && e.detail.isAdmin) {
+      clearTimeout(nudgeTimer);
+      document.querySelectorAll('#toasts .toast.ask').forEach((n) => n.remove());
+    }
+  });
 
   function showAskToast(msg, buttons) {
     if (!canNudge()) return false;
@@ -1401,7 +1411,7 @@
   }
 
   function showExamPrompt(r) {
-    if (!r || !examOk(r)) return;
+    if (isAdminUser() || !r || !examOk(r)) return;
     if (window.Exam && Exam.active && Exam.active()) return;
     if (window.Exam && Exam.dialogOpen && Exam.dialogOpen()) return;
     if (document.querySelector('#toasts .toast.ask')) return;
@@ -1447,7 +1457,7 @@
 
   function startExamPromptTimer(r) {
     stopExamPromptTimer();
-    if (!r || !examOk(r)) return;
+    if (!r || !examOk(r) || isAdminUser()) return;
     if (store.get('icse:nudge:exam:off', '') || session.get('icse:nudge:exam')) return;
     if (window.Exam && Exam.active && Exam.active()) return;
 
@@ -1577,7 +1587,9 @@
 
   /* ---------- Student Hub announcement banner ---------- */
   const hubBanner = document.getElementById('hubBanner');
-  if (hubBanner && !localStorage.getItem('icse:hubBannerDismissed')) {
+  let hubSeen = false;
+  try { hubSeen = !!localStorage.getItem('icse:hubBannerDismissed'); } catch { /* storage blocked: show the banner, never stop the page */ }
+  if (hubBanner && !hubSeen) {
     hubBanner.hidden = false;
     document.getElementById('hubBannerClose')?.addEventListener('click', () => {
       hubBanner.hidden = true;

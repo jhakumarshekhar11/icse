@@ -320,7 +320,8 @@
     later();
     // Just reached the last page for the first time (not a 1-page file, and signed in, since that's
     // the only state where "Continue where you left off" shows this paper at all): line up the question.
-    if (signedIn() && n > 1 && d.p >= n && prevP < n && res && !askedFinished.has(d.rid)) {
+    const examOn = root.Exam && root.Exam.active && root.Exam.active();   // never interrupt a running exam
+    if (signedIn() && !examOn && n > 1 && d.p >= n && prevP < n && res && !askedFinished.has(d.rid)) {
       askedFinished.add(d.rid);
       pendingAsk = { rid: d.rid, title: res.title, timer: setTimeout(() => { pendingAsk = null; offerDrop(d.rid, res.title); }, 600) };
     }
