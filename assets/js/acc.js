@@ -66,7 +66,10 @@
   const BOARD_LABEL = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', global: 'All-Time' };
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtLeft = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`);
+  const humanize = (rid) => String(rid || '').replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).trim();
   const fmtMin = (ms) => {
+    if (!(Number(ms) > 0)) return 'not recorded';
     const m = Math.max(1, Math.round((Number(ms) || 0) / 60000));
     const h = Math.floor(m / 60), r = m % 60;
     return h && r ? `${h}h ${r}m` : h ? `${h}h` : `${r}m`;
@@ -79,11 +82,13 @@
   function toast(msg, ms) {
     let host = $('toasts');
     if (!host) { host = document.createElement('div'); host.id = 'toasts'; host.setAttribute('role', 'status'); document.body.appendChild(host); }
+    const err = /(could not|can.t |cannot|failed|pick |enter |use 3|add a |already|no longer|not found|only an|try again)/i.test(msg);
     const t = document.createElement('div');
-    t.className = 'toast';
-    t.textContent = msg;
+    t.className = 'toast' + (err ? ' err' : '');
+    t.textContent = msg; t.title = 'Tap to dismiss';
+    t.addEventListener('click', () => t.remove());
     host.appendChild(t);
-    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 280); }, ms || 3200);
+    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 280); }, ms || (err ? 7000 : 3200));
   }
 
   /* ---------- Firestore REST helpers (all authenticated — 0 guest reads) ---------- */
@@ -184,7 +189,7 @@
     } catch { /* offline */ }
   }
 
-  const paperTitle = (rid) => (resourcesById.get(rid) && resourcesById.get(rid).title) || rid;
+  const paperTitle = (rid) => (resourcesById.get(rid) && resourcesById.get(rid).title) || humanize(rid);
   const paperSubject = (rid) => (resourcesById.get(rid) && resourcesById.get(rid).subject) || '';
 
   /* ---------- Signed-in-only Gate ---------- */
@@ -203,6 +208,8 @@
     const isSignedIn = !!(root.Account && root.Account.signedIn());
     $('guestGate').hidden = isSignedIn;
     $('hubContent').hidden = !isSignedIn;
+    const inv = $('guestGate') && $('gateInvite');
+    if (inv) { inv.hidden = isSignedIn || !pendingDuelCode; inv.textContent = pendingDuelCode ? `You have been invited to a paper duel (code ${pendingDuelCode.toUpperCase()}). Sign in or create a free account to see it.` : ''; }
     if (!isSignedIn) { bootedSignedIn = false; resetHub(); return; }
 
     renderAccount();
@@ -233,6 +240,7 @@
       const on = b.dataset.tab === name;
       b.classList.toggle('on', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
+      b.setAttribute('tabindex', on ? '0' : '-1');
     });
     Object.entries(panels).forEach(([k, el]) => { if (el) el.hidden = k !== name; });
     if (location.hash !== '#' + name && !new URLSearchParams(location.search).get('duel')) {
@@ -244,6 +252,13 @@
   }
 
   tabs.forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+  document.querySelector('.acc-tabs').addEventListener('keydown', (e) => {
+    const i = tabs.findIndex((b) => b.classList.contains('on'));
+    const n = e.key === 'ArrowRight' ? (i + 1) % tabs.length : e.key === 'ArrowLeft' ? (i - 1 + tabs.length) % tabs.length : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -1;
+    if (n < 0) return;
+    e.preventDefault(); setTab(tabs[n].dataset.tab); tabs[n].focus();
+  });
+  root.addEventListener('hashchange', () => { const h = location.hash.replace('#', ''); if (panels[h] && root.Account && root.Account.signedIn()) setTab(h); });
 
   /* ---------- Local stats ---------- */
   function computeStreak(history) {
@@ -279,6 +294,8 @@
     const stats = localStats();
     const nick = currentNick();
 
+    const needVerify = !!(A.status && A.status() === 'verify');
+    $('verifyNote').hidden = !needVerify;
     $('kpiXp').textContent = stats.xp;
     $('kpiExams').textContent = stats.ex;
     $('kpiWins').textContent = stats.dw;
@@ -301,7 +318,8 @@
     }
 
     if (nick && document.activeElement !== $('nickInput')) $('nickInput').value = nick;
-    if (nick && document.activeElement !== $('duelCreatorName')) $('duelCreatorName').value = nick;
+    $('duelCreatorName').value = nick;
+    $('duelWho').textContent = nick || 'no nickname yet';
 
     // Exam history list + Duel selector
     const hl = $('examHistoryList');
@@ -313,14 +331,15 @@
       hl.innerHTML = '<p class="acc-empty">No completed timed exams yet. Finish any timed paper to track scores and challenge friends or strangers.</p>';
     } else {
       hl.innerHTML = stats.hist.slice(0, 8).map((a) => {
-        const score = Number.isFinite(a.score) ? `${a.score}/${a.total || a.max || 80}` : 'No score';
+        const scored = Number.isFinite(a.score);
+        const score = scored ? `${a.score}/${a.total || a.max || 80}` : 'No score yet. Add it in History to use it in a duel';
         const used = a.usedMs ? fmtMin(a.usedMs) : '';
         return `<div class="acc-row">
           <div class="acc-row-main">
             <span class="acc-row-title">${esc(a.title || paperTitle(a.rid))}</span>
             <span class="acc-row-sub">${esc(score)}${used ? ' · ' + esc(used) : ''}</span>
           </div>
-          <button class="btn" type="button" data-challenge="${esc(a.id)}">Duel</button>
+          <button class="btn" type="button" data-challenge="${esc(a.id)}" ${scored ? '' : 'disabled title="Add a score to this attempt in History first"'}>Duel</button>
         </div>`;
       }).join('');
 
@@ -343,6 +362,7 @@
       });
     }
 
+    syncAttemptFields();
     const sl = $('savedList');
     if (!stats.saved.length) {
       sl.innerHTML = '<p class="acc-empty">No bookmarked papers yet.</p>';
@@ -357,6 +377,8 @@
     }
   }
 
+  $('btnVerifySettings').addEventListener('click', () => root.Account && root.Account.openSettings());
+  $('btnChangeNick').addEventListener('click', () => { setTab('account'); $('nickInput').focus(); });
   $('btnAcctSettings').addEventListener('click', () => root.Account && root.Account.openSettings());
   $('btnSignOut').addEventListener('click', () => root.Account && root.Account.logout());
   $('btnSuggestNick').addEventListener('click', () => { $('nickInput').value = suggestNick(); });
@@ -365,7 +387,7 @@
     const val = $('nickInput').value.trim();
     if (!NICK_RE.test(val)) { toast('Use 3–20 characters: letters, numbers, _ or - only.'); return; }
     if (root.Account && root.Account.setNick && root.Account.setNick(val)) {
-      $('duelCreatorName').value = val;
+      $('duelCreatorName').value = val; $('duelWho').textContent = val;
       toast(`Nickname saved as ${val}`);
     }
   });
@@ -404,21 +426,25 @@
       }))
       .sort((a, b) => (b[lbSort] - a[lbSort]) || (b.xp - a.xp));
 
-    const pod = $('lbPodium');
+    const pod = $('lbPodium'), meEl = $('lbMe');
+    const myIdx = uid ? rows.findIndex((r) => r.uid === uid) : -1;
     if (!rows.length) {
-      pod.innerHTML = '';
-      $('lbBody').innerHTML = '<tr><td colspan="6" class="acc-empty">No students on this board yet. Click Sync to claim #1!</td></tr>';
+      pod.innerHTML = ''; meEl.hidden = true;
+      $('lbBody').innerHTML = '<tr><td colspan="6" class="acc-empty">No students on this board yet. Press Sync to take the first place.</td></tr>';
       return;
     }
+    // where you stand, even when you are not in the top 100 or not on this board yet
+    meEl.hidden = false;
+    meEl.textContent = myIdx >= 0 ? `Your rank: #${myIdx + 1} of ${rows.length} · ${rows[myIdx].xp} XP` : 'You are not on this board yet. Press Sync to join it.';
 
     pod.innerHTML = rows.slice(0, 3).map((r, i) => `
-      <div class="pod-card r${i + 1}">
+      <div class="pod-card r${i + 1}${uid && r.uid === uid ? ' me' : ''}">
         <span class="pod-rank">#${i + 1} ${i === 0 ? 'Leader' : i === 1 ? 'Runner-up' : 'Third'}</span>
-        <span class="pod-name">${esc(r.n)}</span>
+        <span class="pod-name">${esc(r.n)}${uid && r.uid === uid ? ' (You)' : ''}</span>
         <span class="pod-stat">${r.xp} XP · ${r.ex} exams · ${r.dw} duel wins</span>
       </div>`).join('');
 
-    $('lbBody').innerHTML = rows.slice(0, 100).map((r, i) => `
+    const rowHtml = (r, i) => `
       <tr class="${uid && r.uid === uid ? 'me' : ''}">
         <td>#${i + 1}</td>
         <td>${esc(r.n)}${uid && r.uid === uid ? ' (You)' : ''}</td>
@@ -426,21 +452,39 @@
         <td>${r.ex}</td>
         <td>${r.dw}</td>
         <td>${r.st}d</td>
-      </tr>`).join('');
+      </tr>`;
+    let html = rows.slice(0, 100).map(rowHtml).join('');
+    if (myIdx >= 100) html += `<tr class="gap"><td colspan="6">\u22ee</td></tr>` + rowHtml(rows[myIdx], myIdx);
+    $('lbBody').innerHTML = html;
   }
+
+  const boardLabel = (period) => {
+    const d = new Date(), f = (o) => d.toLocaleDateString(undefined, o);
+    if (period === 'daily') return `Today, ${f({ day: 'numeric', month: 'short' })}`;
+    if (period === 'weekly') { const m = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() || 7) - 1)); return `This week, from Monday ${m.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`; }
+    if (period === 'monthly') return f({ month: 'long', year: 'numeric' });
+    return 'All time';
+  };
+  let lbSeq = 0;
 
   async function loadLeaderboard(force) {
     const id = boardIdFor(lbBoard);
     const lbl = BOARD_LABEL[lbBoard] || 'All-Time';
     $('btnSyncLb').textContent = `Sync to ${lbl}`;
-    $('lbMeta').textContent = `${lbl} board (${id}) · Study XP = 50/exam + 30/duel win + 15/duel played${lbBoard === 'global' ? ' + 10/streak day' : ''}. Cached 5 min.`;
+    $('lbMeta').textContent = `${boardLabel(lbBoard)} · Study XP = 50 per exam + 30 per duel win + 15 per duel played${lbBoard === 'global' ? ' + 10 per streak day' : ''}. Refreshes every few minutes.`;
     $('lbBody').innerHTML = '<tr><td colspan="6" class="acc-empty">Loading leaderboard…</td></tr>';
+    $('lbBody').setAttribute('aria-busy', 'true');
+    const mine = ++lbSeq;   // switching tabs quickly must not let an older answer replace a newer one
     try {
-      lbData = await fetchBoard(id, force);
+      const data = await fetchBoard(id, force);
+      if (mine !== lbSeq) return;
+      lbData = data;
       renderLeaderboard();
     } catch {
-      $('lbBody').innerHTML = '<tr><td colspan="6" class="acc-empty">Could not load leaderboard. Verify your email and publish the updated Firestore rules.</td></tr>';
-    }
+      if (mine !== lbSeq) return;
+      $('lbMe').hidden = true;
+      $('lbBody').innerHTML = '<tr><td colspan="6" class="acc-empty">Could not load the leaderboard. Check your connection and that your email is verified. <button class="btn" type="button" data-retry-lb>Try again</button></td></tr>';
+    } finally { if (mine === lbSeq) $('lbBody').removeAttribute('aria-busy'); }
   }
 
   async function syncMyLeaderboard() {
@@ -453,7 +497,7 @@
       await loadLeaderboard(true);
       toast(`${BOARD_LABEL[lbBoard]} leaderboard synced!`);
     } else {
-      toast('Already up to date (or wait 60s between syncs).');
+      toast('Nothing new to send yet. Your numbers are already on the board (updates can be sent once a minute).');
     }
   }
 
@@ -472,6 +516,7 @@
     });
   });
   $('btnSyncLb').addEventListener('click', syncMyLeaderboard);
+  $('lbBody').addEventListener('click', (e) => { if (e.target.closest('[data-retry-lb]')) loadLeaderboard(true); });
   $('btnRefreshLb').addEventListener('click', () => loadLeaderboard(true));
 
   /* ---------- Stranger Lobby (1-doc read + Claim-Lock removal) ---------- */
@@ -572,12 +617,13 @@
       lobbyData = await fetchLobby(force);
       renderLobby();
     } catch {
-      $('strangerLobbyList').innerHTML = '<p class="acc-empty">Could not load stranger lobby. Verify your email and publish the updated Firestore rules.</p>';
+      $('strangerLobbyList').innerHTML = '<p class="acc-empty">Could not load the lobby. Check your connection and that your email is verified. <button class="btn" type="button" data-retry-lobby>Try again</button></p>';
     }
   }
 
   $('lobbySubjectFilter').addEventListener('change', renderLobby);
   $('btnRefreshLobby').addEventListener('click', () => loadLobby(true));
+  $('strangerLobbyList').addEventListener('click', (e) => { if (e.target.closest('[data-retry-lobby]')) loadLobby(true); });
 
   // Put an open public duel back in the lobby after its lock is released or expires
   async function restoreToLobby(code, d) {
@@ -620,14 +666,20 @@
     return [...bytes].map((b) => chars[b % chars.length]).join('');
   }
 
+  // what the opponent will have to beat, in words, instead of a locked number box
   function syncAttemptFields() {
-    const id = $('duelAttemptSelect').value;
+    const info = $('duelAttemptInfo'), id = $('duelAttemptSelect').value;
     const hist = LS.get(K.hist, []) || [];
-    const a = hist.find((x) => x.id === id);
-    if (!a) return;
+    const a = hist.find((x) => x && x.id === id);
+    if (!id || !a) {
+      const n = hist.filter((x) => x && x.rid && Number.isFinite(x.score)).length;
+      info.textContent = n ? 'Choose the exam you want to challenge people with.' : 'You need a finished timed exam that has a score. Take one from the Library, then add its score in History.';
+      return;
+    }
     const total = a.total || a.max || 80;
-    $('duelCreatorScore').max = total;
-    $('duelCreatorScore').value = Number.isFinite(a.score) ? Math.round(a.score) : '';
+    info.textContent = Number.isFinite(a.score)
+      ? `Your score: ${Math.round(a.score)}/${total}${a.usedMs ? ' in ' + fmtMin(a.usedMs) : ''}. This is what your opponent has to beat.`
+      : 'This attempt has no score yet. Add it in History first.';
   }
   $('duelAttemptSelect').addEventListener('change', syncAttemptFields);
 
@@ -659,9 +711,15 @@
     return fromFsDoc(await res.json());
   }
 
+  // accepts a code, or a whole pasted link such as https://…/acc/?duel=m25k9x
+  function parseDuelCode(raw) {
+    const s = String(raw || '').trim(), m = s.match(/[?&]duel=([a-z0-9]{6,10})/i);
+    return m ? m[1].toLowerCase() : s.replace(/[^a-z0-9]/gi, '').toLowerCase();
+  }
+
   async function openDuel(code) {
-    code = String(code || '').trim().toLowerCase();
-    if (!/^[a-z0-9]{6,10}$/.test(code)) { toast('Enter a valid 6–10 character duel code.'); return; }
+    code = parseDuelCode(code);
+    if (!/^[a-z0-9]{6,10}$/.test(code)) { toast('Enter a duel code (6 to 10 letters and numbers) or paste the duel link.'); return; }
     setTab('duels');
     const box = $('duelFocus');
     box.hidden = false;
@@ -677,8 +735,12 @@
       activeDuelCode = code;
       rememberDuel(code, d);
       renderDuelFocus();
+      // the link has done its job: a refresh should not keep re-opening it
+      if (/[?&]duel=/.test(location.search)) { try { history.replaceState(null, '', location.pathname + '#duels'); } catch { /* ignore */ } }
+      box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      const ttl = $('duelFocusTitle'); if (ttl) ttl.focus({ preventScroll: true });
     } catch {
-      box.innerHTML = '<p class="acc-empty">Could not load this duel right now.</p>';
+      box.innerHTML = '<p class="acc-empty">Could not load this duel right now. Check your connection and try again.</p>';
     }
   }
 
@@ -765,14 +827,14 @@
 
     const matchingAttempts = (LS.get(K.hist, []) || []).filter((a) => a && a.rid === d.rid && Number.isFinite(a.score) && Number(a.sid || a.at) >= (Number(d.claimedAt) || 0) * 1000);
     const badgeCls = done ? 'done' : d.status === 'claimed' && !claimExpired ? 'claimed' : 'open';
-    const badgeTxt = done ? 'Completed' : d.status === 'claimed' && !claimExpired ? `Locked (${lockLeftMin}m left)` : 'Open Challenge';
+    const badgeTxt = done ? 'Completed' : d.status === 'claimed' && !claimExpired ? `Locked, ${fmtLeft(lockLeftMin)} left` : 'Open challenge';
 
     box.hidden = false;
     box.innerHTML = `
       <div class="acc-card-h">
         <div>
           <span class="duel-badge ${badgeCls}">${badgeTxt}</span>
-          <h3 style="margin-top:6px">${esc(paperTitle(d.rid))}</h3>
+          <h3 id="duelFocusTitle" tabindex="-1" style="margin-top:6px">${esc(paperTitle(d.rid))}</h3>
           <p class="acc-muted">Code: <strong>${esc(code.toUpperCase())}</strong> · ${esc(d.mins)} min · Max ${esc(d.total)} marks</p>
         </div>
         <button class="ib" id="closeDuelFocus" type="button" aria-label="Close">✕</button>
@@ -787,7 +849,7 @@
         <strong style="text-align:center;color:var(--muted)">VS</strong>
         <div class="duel-side ${oWin ? 'win' : ''}">
           <span class="acc-muted">Opponent ${oWin ? '🏆 Winner' : ''}</span>
-          <div style="font-weight:700;margin-top:2px">${done || (d.status === 'claimed' && !claimExpired) ? esc(d.oName) : 'Waiting for challenger…'}</div>
+          <div style="font-weight:700;margin-top:2px">${done || (d.status === 'claimed' && !claimExpired) ? esc(d.oName) : 'Waiting for an opponent…'}</div>
           <div class="duel-score">${done ? `${esc(d.oScore)}/${esc(d.total)}` : '—'}</div>
           <span class="acc-muted">${done ? 'Time: ' + fmtMin(d.oMs) : d.status === 'claimed' && !claimExpired ? 'Locked in progress' : 'Beat ' + esc(d.cScore) + '/' + esc(d.total)}</span>
         </div>
@@ -802,6 +864,7 @@
           ${matchingAttempts.length ? `<button class="btn" id="btnSubmitDuelScore" type="button">Submit My Score (${Math.round(matchingAttempts[0].score)}/${esc(d.total)})</button>` : ''}
           <button class="btn" id="btnReleaseLock" type="button">Release Lock</button>
         </div>
+        <p class="acc-muted" style="margin-top:10px">Your lock ends in ${fmtLeft(lockLeftMin)}.</p>
         ${!matchingAttempts.length ? '<p class="acc-muted" style="margin-top:10px">Only an exam you start after accepting counts. Finish it, enter your score, then return here within 4 hours to submit your duel result.</p>' : ''}
       ` : !done && isCreator ? `
         <div class="acc-share-acts">
@@ -812,7 +875,7 @@
         : !done ? '<p class="acc-muted">Another student has locked this duel right now. Check back after the 4-hour timer expires.</p>' : ''}
     `;
 
-    $('closeDuelFocus').addEventListener('click', () => { box.hidden = true; });
+    $('closeDuelFocus').addEventListener('click', () => { box.hidden = true; const t = $('tabDuels'); if (t) t.focus(); });
     const lockBtn = $('btnLockDuel');
     if (lockBtn) lockBtn.addEventListener('click', () => claimDuelByCode(code));
     const relBtn = $('btnReleaseLock');
@@ -920,6 +983,13 @@
     }
   }
 
+  // clipboard can be refused (not https, no permission): fall back to a box the person can copy from
+  function copyText(text, okMsg) {
+    const fallback = () => { window.prompt('Copy this link:', text); };
+    if (!navigator.clipboard || !navigator.clipboard.writeText) return fallback();
+    navigator.clipboard.writeText(text).then(() => toast(okMsg), fallback);
+  }
+
   let creatingDuel = false;
   $('createDuelForm').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -934,9 +1004,8 @@
     const uid = root.Account && root.Account.uid ? root.Account.uid() : null;
     if (!uid) { toast('Account still connecting—try again.'); return; }
 
-    const cName = $('duelCreatorName').value.trim();
-    if (!NICK_RE.test(cName)) { toast('Nickname must be 3–20 chars (letters, numbers, _ or -).'); return; }
-    if (cName !== currentNick() && root.Account.setNick) root.Account.setNick(cName);
+    const cName = currentNick();   // the nickname you chose on the Account tab; a duel never changes it behind your back
+    if (!cName) { requireNick(); return; }
 
     const hist = LS.get(K.hist, []) || [];
     const attempt = hist.find((a) => a.id === $('duelAttemptSelect').value);
@@ -963,7 +1032,7 @@
         body: JSON.stringify({ fields: Object.fromEntries(Object.entries(payload).map(([k, v]) => [k, toFsVal(v)])) })
       });
       if (!res.ok) {
-        toast('Could not create duel. Verify your email and publish the updated Firestore rules.');
+        toast('Could not create the duel. Check your connection and that your email is verified, then try again.');
         return;
       }
       let listed = true;
@@ -978,7 +1047,10 @@
       $('duelCreatedCode').textContent = code.toUpperCase();
       $('duelCreatedBox').hidden = false;
       $('btnWaDuel').href = `https://wa.me/?text=${encodeURIComponent(`${cName} scored ${cScore}/${total} on ${paperTitle(attempt.rid)}. Beat it in an ICSE Paper Duel: ${shareUrl}`)}`;
-      $('btnCopyDuelLink').onclick = () => navigator.clipboard.writeText(shareUrl).then(() => toast('Duel link copied!'));
+      $('duelCreatedMsg').textContent = !isPublic ? 'Private duel created. Share the link with a friend.' : listed ? 'Duel created and posted to the Stranger Lobby.' : 'Duel created. It is not in the lobby yet, so share the link.';
+      $('btnCopyDuelLink').onclick = () => copyText(shareUrl, 'Duel link copied!');
+      $('duelAttemptSelect').value = ''; syncAttemptFields();
+      $('duelCreatedBox').scrollIntoView({ block: 'center', behavior: 'smooth' });
 
       if (root.ICSE_LOAD && root.ICSE_LOAD.qrcode) {
         root.ICSE_LOAD.qrcode().then((QR) => {
@@ -996,10 +1068,12 @@
   $('joinDuelForm').addEventListener('submit', (e) => {
     e.preventDefault();
     openDuel($('joinDuelInput').value);
+    $('joinDuelInput').select();
   });
 
   function renderMyDuels() {
     const list = LS.get(K.duels, []) || [];
+    const myUid = root.Account && root.Account.uid ? root.Account.uid() : null;
     const el = $('myDuelsList');
     if (!list.length) {
       el.innerHTML = '<p class="acc-empty">No duels created or joined on this device yet.</p>';
@@ -1009,7 +1083,7 @@
       <div class="acc-row">
         <div class="acc-row-main">
           <span class="acc-row-title">${esc(paperTitle(d.rid))}</span>
-          <span class="acc-row-sub">${esc(d.code.toUpperCase())} · ${d.status === 'done' ? `${esc(d.cName)} ${d.cScore} vs ${esc(d.oName)} ${d.oScore}` : d.status === 'claimed' ? `Locked by ${esc(d.oName)}` : `Open (${d.cScore}/${d.total})`}</span>
+          <span class="acc-row-sub">${esc(d.code.toUpperCase())} · ${d.status === 'done' ? `${esc(d.cName)} ${d.cScore} vs ${esc(d.oName)} ${d.oScore}${d.winnerUid ? (d.winnerUid === myUid ? ' · You won' : ' · You lost') : ''}` : d.status === 'claimed' ? `Locked by ${esc(d.oName)}` : `Open (${d.cScore}/${d.total})`}</span>
         </div>
         <button class="btn" type="button" data-open-duel="${esc(d.code)}">View</button>
       </div>`).join('');

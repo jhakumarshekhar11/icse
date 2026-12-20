@@ -543,13 +543,23 @@ How it works:
 - **Speed limits (enforced by `firestore.rules`).** A first write is at most 2000 XP, 40 exams and 20 wins. After that an entry can rise by at most 150 XP, 3 exams and 2 wins per write, at least 60 seconds apart, so a large history catches up over a few minutes.
 - **Size.** One board is one document. The All-Time board holds about 950 students per document and overflows into `global-2`, `global-3` and `global-4` (about 3,800 in all). The app and the admin read all of them. Daily, weekly and monthly boards stay small.
 
+### Using the hub
+
+- **Tabs have addresses** (`/acc/#leaderboard`, `/acc/#duels`), work with the arrow keys, and a refresh keeps you on the same tab.
+- **Where you stand.** A line above the board says "Your rank: #4 of 120", also when you are below the top 100 (your row is added under the list) or not on the board yet.
+- **Boards are labelled with dates** ("Today, 20 Dec", "This week, from Monday 15 Dec") instead of internal ids. If a board cannot load there is a **Try again** button.
+- **Unverified email.** A banner on the hub says so, with a button to the account settings.
+- **Invited by a link.** Someone who opens a duel link while signed out sees which duel they were invited to. After signing in the duel opens, and the `?duel=` part of the address is replaced by `#duels`, so a refresh does not keep reopening it.
+- **Join by code or link.** The box accepts a 6 to 10 character code or a whole pasted link.
+
 ### Paper duels
 
-1. **Create.** On the Duels tab, pick a finished timed exam **that has a score** (set scores in History). The challenger's score and time come from that record and cannot be typed in. Choose **Stranger Lobby** (public, up to 80 open challenges, listed for 7 days) or private (share the 6-character code or link).
+1. **Create.** On the Duels tab, pick a finished timed exam **that has a score** (set scores in History; an attempt without one shows a disabled Duel button and says why). A line under the list shows the score and time your opponent has to beat. Both come from that record and cannot be typed in, and you play under the nickname from the Account tab, which a duel never changes. Choose **Stranger Lobby** (public, up to 80 open challenges, listed for 7 days) or private (share the 6-character code or link).
 2. **Accept and lock.** An opponent opens the duel and presses **Accept & Lock**. It is theirs for **4 hours**; after that anyone can take it. **Release lock** puts a public duel back in the lobby.
 3. **Play.** The opponent takes a **timed exam on the same paper, started after accepting** (older attempts are not accepted), then presses **Submit My Score**. Their time used is saved too.
 4. **Result.** Higher score wins. On equal scores the one who used less time wins; if no time was recorded, the challenger wins. Only the two players get XP, dated by when the duel was accepted. The challenger's hub checks unfinished duels when it opens, or on **Refresh**.
-5. A creator can delete a duel until it is done. A duel that was deleted disappears from the other student's list.
+5. Your recent duels say whether you won or lost, and a locked duel shows how long your lock has left. A time that was never recorded is shown as "not recorded".
+6. A creator can delete a duel until it is done. A duel that was deleted disappears from the other student's list.
 
 Signing out clears the open duel, lists and cached boards from the page.
 

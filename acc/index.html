@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/css/style.css">
-  <link rel="stylesheet" href="/assets/css/acc.css">
+  <link rel="stylesheet" href="/assets/css/acc.css?v=4">
 </head>
 <body>
 <div class="ambient" aria-hidden="true"><i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i></div>
@@ -45,10 +45,12 @@
   </header>
 
   <main class="wrap acc-main">
+    <noscript><p class="acc-card glass">The Student Hub needs JavaScript. Please turn it on and reload this page.</p></noscript>
     <!-- Signed-in-only gate for guests (0 Firestore reads until signed in) -->
     <section class="acc-gate glass" id="guestGate">
       <div class="acc-gate-ic" aria-hidden="true"><svg class="ic"><use href="#i-lock"/></svg></div>
       <h1>Sign in to enter the Student Hub</h1>
+      <p class="acc-invite" id="gateInvite" role="status" hidden></p>
       <p class="acc-sub">Leaderboards, async paper duels (with friends or strangers), and synced exam stats are exclusively for signed-in students.</p>
       <ul class="acc-gate-list">
         <li>Pick a private <strong>study nickname</strong> so your real name stays hidden from strangers</li>
@@ -63,26 +65,30 @@
 
     <!-- Signed-in Hub content -->
     <div id="hubContent" hidden>
+      <div class="acc-banner warn" id="verifyNote" role="status" hidden>
+        <span>Verify your email to use leaderboards and duels. We sent a link when you signed up.</span>
+        <button class="btn" id="btnVerifySettings" type="button">Account settings</button>
+      </div>
       <section class="acc-head">
         <div>
           <h1>Student Hub</h1>
-          <p class="acc-sub">Your synced account, Daily/Weekly/Monthly leaderboards, and async paper duels.</p>
+          <p class="acc-sub">Your synced account, leaderboards from daily to all-time, and async paper duels.</p>
         </div>
         <div class="acc-tabs glass" role="tablist" aria-label="Student Hub sections">
-          <button class="acc-tab on" id="tabAccount" role="tab" aria-selected="true" aria-controls="panelAccount" data-tab="account" type="button">
+          <button class="acc-tab on" id="tabAccount" role="tab" tabindex="0" aria-selected="true" aria-controls="panelAccount" data-tab="account" type="button">
             <svg class="ic"><use href="#i-user"/></svg><span>Account</span>
           </button>
-          <button class="acc-tab" id="tabLeaderboard" role="tab" aria-selected="false" aria-controls="panelLeaderboard" data-tab="leaderboard" type="button">
+          <button class="acc-tab" id="tabLeaderboard" role="tab" tabindex="-1" aria-selected="false" aria-controls="panelLeaderboard" data-tab="leaderboard" type="button">
             <svg class="ic"><use href="#i-trophy"/></svg><span>Leaderboard</span>
           </button>
-          <button class="acc-tab" id="tabDuels" role="tab" aria-selected="false" aria-controls="panelDuels" data-tab="duels" type="button">
+          <button class="acc-tab" id="tabDuels" role="tab" tabindex="-1" aria-selected="false" aria-controls="panelDuels" data-tab="duels" type="button">
             <svg class="ic"><use href="#i-swords"/></svg><span>Duels</span>
           </button>
         </div>
       </section>
 
       <!-- ==================== ACCOUNT TAB ==================== -->
-      <section class="acc-panel" id="panelAccount" role="tabpanel" aria-labelledby="tabAccount">
+      <section class="acc-panel" id="panelAccount" role="tabpanel" tabindex="0" aria-labelledby="tabAccount">
         <div class="acc-profile glass" id="profileCard">
           <div class="acc-profile-l" id="profileInfo">
             <div class="acc-avatar-lg" id="profileAvatar">?</div>
@@ -160,7 +166,7 @@
       </section>
 
       <!-- ==================== LEADERBOARD TAB ==================== -->
-      <section class="acc-panel" id="panelLeaderboard" role="tabpanel" aria-labelledby="tabLeaderboard" hidden>
+      <section class="acc-panel" id="panelLeaderboard" role="tabpanel" tabindex="0" aria-labelledby="tabLeaderboard" hidden>
         <div class="acc-toolbar glass">
           <div class="acc-seg" role="group" aria-label="Leaderboard period">
             <button class="seg-btn on" data-board="daily" type="button">Daily</button>
@@ -180,13 +186,15 @@
           </div>
         </div>
 
-        <p class="acc-note" id="lbMeta">Daily board · Study XP = 50/exam + 30/duel win + 15/duel played. Cached 5 min.</p>
+        <p class="acc-note" id="lbMeta" aria-live="polite">Study XP = 50 per exam + 30 per duel win + 15 per duel played.</p>
+        <p class="acc-note acc-me-rank" id="lbMe" hidden></p>
 
         <div class="acc-podium" id="lbPodium"></div>
 
         <div class="acc-card glass">
           <div class="acc-table-wrap">
             <table class="acc-table">
+              <caption class="sr">Leaderboard rankings</caption>
               <thead>
                 <tr>
                   <th>#</th>
@@ -206,7 +214,7 @@
       </section>
 
       <!-- ==================== DUELS TAB ==================== -->
-      <section class="acc-panel" id="panelDuels" role="tabpanel" aria-labelledby="tabDuels" hidden>
+      <section class="acc-panel" id="panelDuels" role="tabpanel" tabindex="0" aria-labelledby="tabDuels" hidden>
         <!-- Focused duel (opened via link, code, or lobby) -->
         <div class="acc-card glass acc-duel-focus" id="duelFocus" hidden></div>
 
@@ -243,16 +251,9 @@
                   <option value="">Select a finished timed exam…</option>
                 </select>
               </label>
-              <div class="acc-form-row">
-                <label class="acc-field">
-                  <span>Your nickname</span>
-                  <input id="duelCreatorName" type="text" minlength="3" maxlength="20" pattern="[A-Za-z0-9_\-]{3,20}" placeholder="Set nickname" required>
-                </label>
-                <label class="acc-field">
-                  <span>Score</span>
-                  <input id="duelCreatorScore" type="number" min="0" max="200" placeholder="Auto" readonly required>
-                </label>
-              </div>
+              <p class="acc-duel-info" id="duelAttemptInfo" aria-live="polite">Only exams that have a score can start a duel.</p>
+              <div class="acc-duel-who">Playing as <strong id="duelWho">…</strong> <button class="acc-link-btn" id="btnChangeNick" type="button">Change nickname</button></div>
+              <input id="duelCreatorName" type="hidden">
               <label class="acc-check">
                 <input id="duelPublicCheck" type="checkbox" checked>
                 <span>Post to <strong>Stranger Lobby</strong> (any signed-in student can Accept &amp; Lock)</span>
@@ -260,6 +261,7 @@
               <button class="btn btn-primary" id="btnCreateDuel" type="submit">Create Duel</button>
             </form>
             <div class="acc-share-box" id="duelCreatedBox" hidden>
+              <p class="acc-share-h" id="duelCreatedMsg">Duel created</p>
               <div class="acc-share-code">
                 <span>Duel code</span>
                 <strong id="duelCreatedCode">------</strong>
@@ -277,9 +279,9 @@
             <div class="acc-card-h">
               <h3>Join by Duel Code</h3>
             </div>
-            <p class="acc-muted">Have a 6-character code from a friend? Open it below to lock and play.</p>
+            <p class="acc-muted">Have a code or a link from a friend? Paste it below to open the duel.</p>
             <form class="acc-form acc-join-row" id="joinDuelForm">
-              <input id="joinDuelInput" type="text" maxlength="10" placeholder="e.g. m25k9x" autocomplete="off" spellcheck="false" required>
+              <input id="joinDuelInput" type="text" maxlength="200" aria-label="Duel code or link" placeholder="Code or link, e.g. m25k9x" autocomplete="off" autocapitalize="off" spellcheck="false" required>
               <button class="btn btn-primary" type="submit">Open Duel</button>
             </form>
 
@@ -309,7 +311,7 @@
 <script defer src="/assets/js/theme.js"></script>
 <script defer src="/assets/js/nav.js"></script>
 <script defer src="/assets/js/firebase-config.js"></script>
-<script defer src="/assets/js/account.js"></script>
-<script defer src="/assets/js/acc.js"></script>
+<script defer src="/assets/js/account.js?v=4"></script>
+<script defer src="/assets/js/acc.js?v=4"></script>
 </body>
 </html>
