@@ -406,7 +406,7 @@ section[id] { scroll-margin-top: 84px; }
 .badge.pop.tier { white-space: nowrap; color: var(--tc); border-color: color-mix(in srgb, var(--tc) 55%, transparent); background: color-mix(in srgb, var(--tc) 13%, transparent); cursor: help; }
 .badge.pop.code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-weight: 700; box-shadow: 0 0 14px color-mix(in srgb, var(--tc) 35%, transparent); }
 :root[data-theme="light"] .badge.pop.tier { color: color-mix(in srgb, var(--tc) 55%, #000); border-color: color-mix(in srgb, var(--tc) 70%, transparent); background: color-mix(in srgb, var(--tc) 20%, #fff); }
-:root[data-theme="light"] .badge.pop.code { box-shadow: none; }
+:root[data-theme="light"] .badge.pop.code { box-shadow: none; color: color-mix(in srgb, var(--tc) 38%, #000); border-color: color-mix(in srgb, var(--tc) 70%, transparent); background: color-mix(in srgb, var(--tc) 20%, #fff); }
 
 .empty { grid-column: 1 / -1; text-align: center; padding: 56px 20px; border-radius: var(--r-lg); color: var(--muted); }
 .empty h3 { font-family: var(--font-display); color: var(--strong); font-size: 1.4rem; margin-bottom: 8px; }
@@ -674,7 +674,7 @@ html.no-scroll .to-top { display: none; }
 .about h2 { font-family: var(--font-display); font-weight: 650; font-size: 1.25rem; letter-spacing: -0.02em; margin-bottom: 10px; }
 .about p, .about li { color: var(--muted); }
 .about ul { padding-left: 1.2em; display: grid; gap: 6px; }
-.about a:not(.btn) { color: var(--strong); text-underline-offset: 3px; }
+.about a:not(.btn) { color: var(--strong); text-decoration: underline; text-underline-offset: 3px; }
 .about .glass { padding: 18px 22px; border-radius: var(--r-lg); }
 .about .back-cta { margin-top: 34px; display: inline-flex; }
 

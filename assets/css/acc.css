@@ -822,3 +822,5 @@
   .acc-duel-who .acc-link-btn { padding: 8px 0; }
 }
 #duelFocusTitle:focus { outline: none; }
+
+:root[data-theme="light"] .acc-status.ok { color: #0f7a43; border-color: rgba(15, 122, 67, 0.4); }

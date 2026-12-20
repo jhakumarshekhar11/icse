@@ -328,7 +328,9 @@
     const m = /Q\.?\s*(\d+)/i.exec(String(qRef || ''));
     if (!m) return null;
     const num = m[1];
-    const re = new RegExp('(?:\\bQuestion\\s+' + num + '\\b|\\bQ\\.?\\s*' + num + '\\b|(?<![\\d(])\\b' + num + '\\.(?!\\d))', 'i');
+    let re;
+    try { re = new RegExp('(?:\\bQuestion\\s+' + num + '\\b|\\bQ\\.?\\s*' + num + '\\b|(?<![\\d(])\\b' + num + '\\.(?!\\d))', 'i'); }
+    catch { re = new RegExp('(?:\\bQuestion\\s+' + num + '\\b|\\bQ\\.?\\s*' + num + '\\b|\\b' + num + '\\.(?!\\d))', 'i'); }   // older Safari has no lookbehind
     for (let i = 0; i < pages.length; i++) if (re.test(pages[i])) return i + 1;
     return null;
   }

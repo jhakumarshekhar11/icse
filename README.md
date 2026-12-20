@@ -587,6 +587,14 @@ Press **Sign in with Google** on the tab (rules allow any verified account to re
 
 **Limits of the design.** There is no server, so a student's own scores are self-reported: someone who edits their exam scores, or calls the database directly, can climb as fast as the speed limits above allow. Counters, and removing lobby entries, are open to anyone with the public key. Stopping that needs server-side code (for example Cloud Functions) to check scores and manage the lobby.
 
+### Privacy and the legal pages
+
+`privpol/` and `tos/` describe what the Student Hub stores and shows (nickname, XP, exam count, duel wins, streak, duel scores and times, visible to other signed-in students), the open counters and live-viewer list, the fact that **missing-paper requests are publicly readable**, and the leaderboard and duel conduct rules. They were last updated on 20 December 2026. **Update both pages and their date whenever you add a feature that stores something new.**
+
+`assets/js/firebase-config.js` is a public file. The admin e-mail hashes in it are one-way, but never write the plain address in a comment next to them (an earlier version did; the comments are removed, though the addresses remain in the Git history).
+
+**Unknown addresses.** Cloudflare Pages has no `404.html` here on purpose: the library page builds paths such as `/physics/question-banks/2027/` for every filter combination, and only the busier combinations have a generated page, so the rest rely on the fallback to the library page. The side effect is that a mistyped address opens the library instead of a "not found" page.
+
 ---
 
 ## Running locally
