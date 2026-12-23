@@ -501,10 +501,30 @@
     }
 
     const cards = items.map(miniHtml);
-    const dup = cards.map((h) => h.replace('<article ', '<article aria-hidden="true" ').replace(/<(a|button)/g, '<$1 tabindex="-1" '));
-    el.strip.innerHTML = `<div class="strip-track">${cards.join('')}${dup.join('')}</div>`;
+    // The cards are repeated once so the row can scroll round without a gap. Only do that when one set is wider
+    // than the strip; otherwise the repeats would just show up as duplicates next to the real cards.
+    el.strip.innerHTML = `<div class="strip-track">${cards.join('')}</div>`;
+    const track = el.strip.firstElementChild, cs = getComputedStyle(el.strip);
+    const room = el.strip.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    const fits = room > 0 && track.getBoundingClientRect().width <= room + 1;
+    state.stripFits = fits;
+    if (fits) { stopStripMarquee(); el.strip.scrollLeft = 0; return; }
+    // (?=[\s>]) so only real <a> and <button> tags match. The old pattern also matched the start of <article>,
+    // which turned every repeated card into a broken <a tabindex="-1" rticle ...> element.
+    const dup = cards.map((h) => h.replace('<article ', '<article aria-hidden="true" ').replace(/<(a|button)(?=[\s>])/g, '<$1 tabindex="-1"'));
+    track.insertAdjacentHTML('beforeend', dup.join(''));
     startStripMarquee();
   }
+  // a window resize can change whether the cards fit, so check again (only when the width changed)
+  let stripResizeT = 0;
+  addEventListener('resize', () => {
+    clearTimeout(stripResizeT);
+    stripResizeT = setTimeout(() => {
+      if (state.recentExpanded || !el.strip || !state.res || !state.res.length) return;
+      const w = el.strip.clientWidth; if (w === state.stripW) return; state.stripW = w;
+      renderStrip();
+    }, 200);
+  });
   if (el.recentToggle) {
     el.recentToggle.addEventListener('click', () => {
       state.recentExpanded = !state.recentExpanded;
