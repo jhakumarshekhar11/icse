@@ -6483,6 +6483,35 @@
         "relative moles",
         "chemical equation"
       ]
+    },
+    {
+      "id": "biology-2027-note",
+      "title": "ICSE Biology Study Notes (2027 Syllabus)",
+      "subject": "biology",
+      "class": "X",
+      "type": "Notes",
+      "year": 2027,
+      "file": "/pdfs/biology-2027-note.pdf",
+      "pages": 10,
+      "size_kb": 285,
+      "added": "2026-12-24",
+      "updated": "2026-12-24",
+      "downloads": 0,
+      "description": "Notes for Biology. Covers blood, pollution, chromosomes and transpiration.",
+      "tags": [
+        "blood",
+        "water",
+        "pollution",
+        "chromosomes",
+        "transpiration",
+        "population",
+        "nervous system",
+        "photosynthesis",
+        "cranial capacity",
+        "mitosis",
+        "meiosis",
+        "reproductive system"
+      ]
     }
   ],
   "examDefaults": {
