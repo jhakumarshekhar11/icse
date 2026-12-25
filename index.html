@@ -170,12 +170,18 @@
           <button type="button" class="pill tb-btn" id="filterBtn" aria-expanded="false" aria-controls="filters">
             <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>Filters</span><i class="fcount" id="filterCount" hidden></i><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>
           </button>
-          <span class="sort-label" id="sortLabel">Sort by</span>
-          <div class="seg glass" role="group" aria-labelledby="sortLabel" id="sortSeg">
-            <button type="button" data-sort="year" aria-pressed="true">Latest</button>
-            <button type="button" data-sort="old" aria-pressed="false">Oldest added</button>
-            <button type="button" data-sort="tier" aria-pressed="false">Tier Rank</button>
-          </div>
+          <label class="sort-label" id="sortLabel" for="sortSelect">Sort by</label>
+          <select class="pill glass sort-select" id="sortSelect" aria-labelledby="sortLabel">
+            <option value="year">Latest</option>
+            <option value="recent">Recently added</option>
+            <option value="soonest">Soonest exam</option>
+            <option value="mine">My subjects first</option>
+            <option value="downloads">Most downloaded</option>
+            <option value="exams">Most practised</option>
+            <option value="tier">Tier Rank</option>
+            <option value="unattempted" hidden>Unattempted first</option>
+            <option value="old">Oldest added</option>
+          </select>
           <div class="seg glass view-seg" role="group" aria-label="View layout" id="viewSeg">
             <button type="button" data-view="grid" aria-pressed="true" aria-label="Grid view" title="Grid view"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button>
             <button type="button" data-view="list" aria-pressed="false" aria-label="Compact list view" title="Compact list view"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>

@@ -186,10 +186,35 @@
     loadCounts(); refreshHead();
   }
 
+  let examDates = new Map(), examsLoaded = false;
+  async function loadExamDates() {
+    if (examsLoaded) return;
+    examsLoaded = true;
+    try {
+      const r = await fetch('/data/exams.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return;
+      const d = await r.json();
+      const tz = d.timezone || '+05:30', nowMs = Date.now(), m = new Map();
+      (Array.isArray(d.papers) ? d.papers : []).forEach((p) => {
+        if (!p || !p.date || !Array.isArray(p.siteSubjects)) return;
+        const startMs = Date.parse(`${p.date}T${p.time || '10:15'}:00${tz}`);
+        if (isNaN(startMs)) return;
+        const rank = startMs > nowMs ? startMs : 9e15 + startMs;
+        p.siteSubjects.forEach((sid) => {
+          const prev = m.get(sid);
+          if (prev === undefined || rank < prev) m.set(sid, rank);
+        });
+      });
+      examDates = m;
+      if (state.sort.key === 'soonest') renderLibrary();
+    } catch { /* offline or missing exams.json */ }
+  }
+
   /* ---------- data ---------- */
   async function reload() {
     const { data } = await GH.readJson();
     state.data = data; if (CFG.applyTiers) CFG.applyTiers(data);
+    loadExamDates();
     renderAll();
   }
   async function loadCounts(force = false) {
@@ -1531,10 +1556,22 @@
       return tokens.every((t) => hay.includes(t));
     });
     const { key, dir } = state.sort;
-    if (key === 'upload' || key === 'site') {
+    if (key === 'upload' || key === 'site' || key === 'recent' || key === 'soonest') {
       // Upload order = position in resources.json (new uploads are appended, so this is the true sequence).
       // Site order = subjects in the order set in config.js, then newest upload first, as on the public page.
+      // Recently added = r.added descending (flat list), breaking ties by newest upload position.
+      // Soonest exam = upcoming board exam date from data/exams.json first, then past, then unmapped.
       const pos = new Map(state.data.resources.map((r, i) => [r.id, i]));
+      if (key === 'recent') {
+        const ts = (r) => Date.parse(r.added || '') || 0;
+        list.sort((a, b) => (ts(a) - ts(b) || pos.get(a.id) - pos.get(b.id)) * dir);
+        return list;
+      }
+      if (key === 'soonest') {
+        const ex = (r) => (examDates.has(r.subject) ? examDates.get(r.subject) : Infinity);
+        list.sort((a, b) => (ex(a) - ex(b)) * dir || (Number(b.year) || 0) - (Number(a.year) || 0) || a.title.localeCompare(b.title));
+        return list;
+      }
       const order = CFG.subjectOrder || [];
       const rank = (r) => { const i = order.indexOf(r.subject); return i < 0 ? order.length : i; };
       list.sort(key === 'upload'
@@ -1738,7 +1775,7 @@
     const k = b.dataset.sort; state.sort = { key: k, dir: state.sort.key === k ? -state.sort.dir : (k === 'title' || k === 'subject' || k === 'type' ? 1 : -1) };
     renderLibrary();
   });
-  const SORTS = { upload: { key: 'upload', dir: 1 }, site: { key: 'site', dir: 1 }, updated: { key: 'updated', dir: -1 }, title: { key: 'title', dir: 1 }, year: { key: 'year', dir: -1 }, downloads: { key: 'downloads', dir: -1 }, opens: { key: 'opens', dir: -1 }, exams: { key: 'exams', dir: -1 }, watching: { key: 'watching', dir: -1 } };
+  const SORTS = { upload: { key: 'upload', dir: 1 }, site: { key: 'site', dir: 1 }, updated: { key: 'updated', dir: -1 }, recent: { key: 'recent', dir: -1 }, soonest: { key: 'soonest', dir: 1 }, title: { key: 'title', dir: 1 }, year: { key: 'year', dir: -1 }, downloads: { key: 'downloads', dir: -1 }, opens: { key: 'opens', dir: -1 }, exams: { key: 'exams', dir: -1 }, watching: { key: 'watching', dir: -1 } };
   $('#refreshCountsBtn').addEventListener('click', async () => {
     const b = $('#refreshCountsBtn'); b.disabled = true;
     try { await loadCounts(true); toast('Counts refreshed from Firestore'); }

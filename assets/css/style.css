@@ -313,6 +313,26 @@ section[id] { scroll-margin-top: 84px; }
 .tb-btn .chev { width: 14px; height: 14px; margin-left: -2px; transition: transform 0.2s; }
 .tb-btn[aria-expanded="true"] .chev { transform: rotate(180deg); }
 .sort-label { font-size: 0.82rem; font-weight: 600; color: var(--muted); margin-left: 6px; }
+.sort-select {
+  height: 40px;
+  padding: 0 34px 0 14px;
+  border-radius: 13px;
+  color: var(--strong);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 550;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: var(--glass);
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  transition: border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
+}
+.sort-select:hover, .sort-select:focus-visible { border-color: var(--line-hi); background-color: var(--glass-hi); outline: none; }
+.sort-select option { background: var(--glass-solid); color: var(--text); }
 .fcount { font-style: normal; font-size: 0.72rem; font-weight: 700; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: inline-grid; place-items: center; background: var(--strong); color: var(--paper); }
 .tb-btn[aria-expanded="true"] .fcount { background: var(--paper); color: var(--strong); }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 16px; }
@@ -611,8 +631,9 @@ html.no-scroll .to-top { display: none; }
   .toolbar { align-items: flex-start; }
   .toolbar, .tb-right { width: 100%; }
   .sort-label { width: 100%; order: 2; margin: 2px 0 -4px 2px; }
-  .seg { width: 100%; order: 3; }
-  .seg button { flex: 1; padding: 0 4px; font-size: 0.82rem; }
+  .sort-select { flex: 1; min-width: 0; order: 3; }
+  .seg { width: auto; order: 4; }
+  .seg button { flex: none; padding: 0 10px; font-size: 0.82rem; }
 }
 
 @media (hover: none) { .spot { display: none; } .gh:hover { transform: none; } }

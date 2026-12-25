@@ -8,7 +8,7 @@
     q: $('#q'), form: $('#searchForm'), clear: $('#qClear'), quick: $('#quick'),
     strip: $('#strip'), subjects: $('#subjectGrid'), grid: $('#grid'), count: $('#count'),
     chipsClass: $('#chipsClass'), rowClass: $('#rowClass'), chipsSubject: $('#chipsSubject'),
-    chipsType: $('#chipsType'), chipsYear: $('#chipsYear'), sort: $('#sortSeg'), view: $('#viewSeg'),
+    chipsType: $('#chipsType'), chipsYear: $('#chipsYear'), sort: $('#sortSelect'), view: $('#viewSeg'),
     savedBtn: $('#savedBtn'), filterBtn: $('#filterBtn'), filterCount: $('#filterCount'), filters: $('#filters'), chipsTier: $('#chipsTier'), rowTier: $('#rowTier'), savedCount: $('#savedCount'), recentSub: $('#recentSub'), recentToggle: $('#recentToggle'),
     spot: $('#spot'), page: $('#page'),
     dlg: $('#shareDlg'), shName: $('#shName'), shLink: $('#shLink'), shQr: $('#shQr'),
@@ -25,10 +25,11 @@
     set(k, v) { try { sessionStorage.setItem(k, v); } catch { /* ignore */ } }
   };
 
+  const VALID_SORTS = ['year', 'recent', 'soonest', 'mine', 'downloads', 'exams', 'tier', 'unattempted', 'old'];
   const state = {
     res: [], byId: new Map(), subjects: new Map(), types: [],
     q: '', rest: '', auto: {}, cls: [], subject: [], type: [], year: [], sort: 'year', savedOnly: false, tier: [],
-    saved: new Set(store.get('icse:saved', [])), view: store.get('icse:view', 'grid') === 'list' ? 'list' : 'grid', recentExpanded: false, live: {}, opens: {}, exams: {}, watching: {}, activePaper: null, shareFor: null, pushed: false
+    saved: new Set(store.get('icse:saved', [])), view: store.get('icse:view', 'grid') === 'list' ? 'list' : 'grid', recentExpanded: false, live: {}, opens: {}, exams: {}, watching: {}, examDates: new Map(), activePaper: null, shareFor: null, pushed: false
   };
 
   /* ---------- helpers ---------- */
@@ -192,20 +193,33 @@
       (!state.type.length || state.type.includes(r.type)) &&
       (!state.year.length || state.year.includes(String(r.year))) &&
       tokens.every((t) => r._hay.includes(t)));
+    const examRank = (r) => (state.examDates.has(r.subject) ? state.examDates.get(r.subject) : Infinity);
+    const mySet = state.sort === 'mine' ? new Set(readMySubjects()) : null;
+    const triedSet = state.sort === 'unattempted' ? new Set((store.get('icse:exam:history', []) || []).filter((a) => a && a.rid).map((a) => a.rid)) : null;
     const by = {
       // Latest year: newest year first (2027, 2026, 2025 ...), newest upload first inside a year
       year: (a, b) => Number(b.year) - Number(a.year) || b._date - a._date || a.title.localeCompare(b.title),
+      // Recently added: flat list, newest upload date first (no subject grouping)
+      recent: (a, b) => b._date - a._date || a.title.localeCompare(b.title),
+      // Soonest exam: upcoming board exam date from data/exams.json first, then past, then unmapped
+      soonest: (a, b) => examRank(a) - examRank(b) || Number(b.year) - Number(a.year) || b._date - a._date || a.title.localeCompare(b.title),
+      // My subjects first: float papers matching icse:subjects to the top without hiding others
+      mine: (a, b) => (mySet.has(b.subject) ? 1 : 0) - (mySet.has(a.subject) ? 1 : 0) || Number(b.year) - Number(a.year) || b._date - a._date || a.title.localeCompare(b.title),
+      // Most downloaded / Most practised: live Firestore counters + starting counts
+      downloads: (a, b) => dlCount(b) - dlCount(a) || openCount(b) - openCount(a) || Number(b.year) - Number(a.year) || a.title.localeCompare(b.title),
+      exams: (a, b) => examCount(b) - examCount(a) || dlCount(b) - dlCount(a) || Number(b.year) - Number(a.year) || a.title.localeCompare(b.title),
+      // Unattempted first (signed-in): float papers not in icse:exam:history to the top
+      unattempted: (a, b) => (triedSet.has(a.id) ? 1 : 0) - (triedSet.has(b.id) ? 1 : 0) || Number(b.year) - Number(a.year) || b._date - a._date || a.title.localeCompare(b.title),
       // Oldest added: earliest upload date first
       old: (a, b) => a._date - b._date || a.title.localeCompare(b.title),
       // Tier Rank: highest achievement tier first, ties broken by view (open) count then title
       tier: (a, b) => tierRank(b) - tierRank(a) || openCount(b) - openCount(a) || a.title.localeCompare(b.title)
     }[state.sort] || ((a, b) => Number(b.year) - Number(a.year) || a.title.localeCompare(b.title));
-    // With no filter or search active, "Latest year" groups by subject in the order set in config.js (subjectOrder),
-    // and sorts by year inside each subject. "Oldest added" and "Tier Rank" sort the whole list exactly as
-    // their label says, with no subject grouping.
+    // With no filter or search active, "Latest" groups by subject in the order set in config.js (subjectOrder),
+    // and sorts by year inside each subject. All other sorts order the whole list flat as labelled.
     const order = CFG.subjectOrder || [];
     const rank = (r) => { const i = order.indexOf(r.subject); return i < 0 ? order.length : i; };
-    const grouped = state.sort === 'year' && !(state.q || state.cls.length || state.subject.length || state.type.length || state.year.length || state.savedOnly);
+    const grouped = state.sort === 'year' && !filtering();
     return list.sort((a, b) => (grouped ? rank(a) - rank(b) : 0) || by(a, b));
   }
   const filtering = () => !!(state.q || state.cls.length || state.subject.length || state.type.length || state.year.length || state.savedOnly || state.tier.length);
@@ -345,7 +359,7 @@
     el.chipsSubject.innerHTML = chip('All', '', allOf('subject')) + options('subject').map((id) => { const s = state.subjects.get(id); return chip(s.name, id, on('subject', id), s.accent); }).join('');
     el.chipsType.innerHTML = chip('All', '', allOf('type')) + options('type').map((t) => chip(t, t, on('type', t))).join('');
     el.chipsYear.innerHTML = chip('All', '', allOf('year')) + options('year').map((y) => chip(y, y, on('year', y))).join('');
-    el.sort.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.sort === state.sort));
+    syncSortUI();
     el.savedBtn.setAttribute('aria-pressed', state.savedOnly);
     // Badge row: only tiers that at least one paper currently shows
     const tierOpts = options('tier'), tierMeta = new Map((CFG.tiers || []).map((t) => [t.id, t]));
@@ -628,8 +642,16 @@
     refreshSavedUI();
     if (state.savedOnly && state.byId.size) renderGrid();
   }
+  function syncSortUI() {
+    if (!el.sort) return;
+    const isSignedIn = !!(window.Account && window.Account.signedIn && window.Account.signedIn());
+    const unOpt = el.sort.querySelector('option[value="unattempted"]');
+    if (unOpt) unOpt.hidden = !isSignedIn;
+    if (!isSignedIn && state.sort === 'unattempted') state.sort = 'year';
+    el.sort.value = state.sort;
+  }
   function applyPrefs(p) {
-    if (p && ['year', 'old', 'tier'].includes(p.sort) && p.sort !== state.sort) {
+    if (p && VALID_SORTS.includes(p.sort) && p.sort !== state.sort) {
       state.sort = p.sort;
       if (state.byId.size) { renderChips(); renderGrid(); }
     }
@@ -641,12 +663,10 @@
 
   /* ---------- downloads + counter ---------- */
   // Live counts always land after the grid's first render, which had to use 0 for every paper.
-  // A text patch (refreshCounts) is enough to fix what's on screen for most sorts, but Tier
-  // Rank's ORDER itself depends on download counts — for that one the grid has to be rebuilt,
-  // or papers stay stuck in whatever (wrong) order they first rendered in until something else
-  // happens to trigger a re-render (e.g. clicking the sort button again).
+  // Re-render the grid when the active sort order depends on downloads, exams or tier rank.
   function afterCounts() {
-    refreshCounts();
+    if (['downloads', 'exams', 'tier'].includes(state.sort) && state.byId.size) renderGrid();
+    else refreshCounts();
   }
   function afterActivity() {
     if (state.byId.size) { renderChips(); renderGrid(); renderStrip(); }
@@ -1005,11 +1025,26 @@
   bindChips(el.chipsClass, 'cls'); bindChips(el.chipsSubject, 'subject');
   bindChips(el.chipsType, 'type'); bindChips(el.chipsYear, 'year'); bindChips(el.chipsTier, 'tier');
 
-  el.sort.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-sort]'); if (!b) return;
-    state.sort = b.dataset.sort; store.set('icse:sort', state.sort);
-    window.dispatchEvent(new CustomEvent('icse:pref', { detail: { key: 'sort', value: state.sort } }));   // account sync
-    renderChips(); renderGrid();
+  if (el.sort) {
+    el.sort.addEventListener('change', () => {
+      if (!VALID_SORTS.includes(el.sort.value)) return;
+      state.sort = el.sort.value; store.set('icse:sort', state.sort);
+      window.dispatchEvent(new CustomEvent('icse:pref', { detail: { key: 'sort', value: state.sort } }));   // account sync
+      renderChips(); renderGrid();
+    });
+  }
+  addEventListener('account:state', () => {
+    syncSortUI();
+    if (state.byId.size && (state.sort === 'unattempted' || state.sort === 'mine')) renderGrid();
+  });
+  addEventListener('account:data', (e) => {
+    syncSortUI();
+    if (!state.byId.size) return;
+    if (state.sort === 'mine' && e.detail && 'subjects' in e.detail) renderGrid();
+    if (state.sort === 'unattempted') renderGrid();
+  });
+  addEventListener('exam:history', () => {
+    if (state.byId.size && state.sort === 'unattempted') renderGrid();
   });
   function applyView() {
     el.grid.classList.toggle('is-list', state.view === 'list');
@@ -1547,6 +1582,20 @@
       const now = () => serverNow + (performance.now() - t1);
 
       const tz = d.timezone || '+05:30';
+      const nowMs = now();
+      const exDates = new Map();
+      (Array.isArray(d.papers) ? d.papers : []).forEach((p) => {
+        if (!p || !p.date || !Array.isArray(p.siteSubjects)) return;
+        const startMs = Date.parse(`${p.date}T${p.time || '10:15'}:00${tz}`);
+        if (isNaN(startMs)) return;
+        const rank = startMs > nowMs ? startMs : 9e15 + startMs;   // upcoming first, then completed
+        p.siteSubjects.forEach((sid) => {
+          const prev = exDates.get(sid);
+          if (prev === undefined || rank < prev) exDates.set(sid, rank);
+        });
+      });
+      state.examDates = exDates;
+      if (state.sort === 'soonest' && state.byId.size) renderGrid();
       const fmtClock = (hm) => {
         const [hh, mm] = String(hm || '00:00').split(':').map(Number);
         return `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')}\u00a0${hh < 12 ? 'AM' : 'PM'}`;
@@ -1900,7 +1949,7 @@
     $('#backLink').href = CFG.portfolioUrl;
     $('#notice').textContent = CFG.notice;
     state.sort = store.get('icse:sort', 'year');
-    if (!['year', 'old', 'tier'].includes(state.sort)) state.sort = 'year'; // old saved choices (Newest, A to Z) no longer exist
+    if (!VALID_SORTS.includes(state.sort)) state.sort = 'year';
     renderQuick();
     if (!(await load())) return;
     readStartFilters();
