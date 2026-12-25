@@ -25,10 +25,10 @@
     set(k, v) { try { sessionStorage.setItem(k, v); } catch { /* ignore */ } }
   };
 
-  const VALID_SORTS = ['year', 'recent', 'soonest', 'mine', 'downloads', 'exams', 'tier', 'unattempted', 'old'];
+  const VALID_SORTS = ['recent', 'soonest', 'mine', 'downloads', 'exams', 'tier', 'unattempted', 'old'];
   const state = {
     res: [], byId: new Map(), subjects: new Map(), types: [],
-    q: '', rest: '', auto: {}, cls: [], subject: [], type: [], year: [], sort: 'year', savedOnly: false, tier: [],
+    q: '', rest: '', auto: {}, cls: [], subject: [], type: [], year: [], sort: 'recent', savedOnly: false, tier: [],
     saved: new Set(store.get('icse:saved', [])), view: store.get('icse:view', 'grid') === 'list' ? 'list' : 'grid', recentExpanded: false, live: {}, opens: {}, exams: {}, watching: {}, examDates: new Map(), activePaper: null, shareFor: null, pushed: false
   };
 
@@ -185,7 +185,10 @@
 
   function visible() {
     const tokens = state.rest.split(/\s+/).filter(Boolean);
+    const onlyExam = state.sort === 'unattempted';
+    const hasExamMode = (r) => examOk(r) || !!(CFG.exam && Array.isArray(CFG.exam.types) && CFG.exam.types.includes(r.type));
     const list = state.res.filter((r) =>
+      (!onlyExam || hasExamMode(r)) &&
       (!state.savedOnly || state.saved.has(r.id)) &&
       (!state.tier.length || state.tier.includes((tierOf(r) || {}).id)) &&
       (!state.cls.length || state.cls.includes(r.class)) &&
@@ -193,13 +196,13 @@
       (!state.type.length || state.type.includes(r.type)) &&
       (!state.year.length || state.year.includes(String(r.year))) &&
       tokens.every((t) => r._hay.includes(t)));
+    const order = CFG.subjectOrder || [];
+    const rank = (r) => { const i = order.indexOf(r.subject); return i < 0 ? order.length : i; };
     const examRank = (r) => (state.examDates.has(r.subject) ? state.examDates.get(r.subject) : Infinity);
     const mySet = state.sort === 'mine' ? new Set(readMySubjects()) : null;
-    const triedSet = state.sort === 'unattempted' ? new Set((store.get('icse:exam:history', []) || []).filter((a) => a && a.rid).map((a) => a.rid)) : null;
+    const triedSet = onlyExam ? new Set((store.get('icse:exam:history', []) || []).filter((a) => a && a.rid).map((a) => a.rid)) : null;
     const by = {
-      // Latest year: newest year first (2027, 2026, 2025 ...), newest upload first inside a year
-      year: (a, b) => Number(b.year) - Number(a.year) || b._date - a._date || a.title.localeCompare(b.title),
-      // Recently added: flat list, newest upload date first (no subject grouping)
+      // Recently added: flat list, newest upload date first
       recent: (a, b) => b._date - a._date || a.title.localeCompare(b.title),
       // Soonest exam: upcoming board exam date from data/exams.json first, then past, then unmapped
       soonest: (a, b) => examRank(a) - examRank(b) || Number(b.year) - Number(a.year) || b._date - a._date || a.title.localeCompare(b.title),
@@ -208,19 +211,14 @@
       // Most downloaded / Most practised: live Firestore counters + starting counts
       downloads: (a, b) => dlCount(b) - dlCount(a) || openCount(b) - openCount(a) || Number(b.year) - Number(a.year) || a.title.localeCompare(b.title),
       exams: (a, b) => examCount(b) - examCount(a) || dlCount(b) - dlCount(a) || Number(b.year) - Number(a.year) || a.title.localeCompare(b.title),
-      // Unattempted first (signed-in): float papers not in icse:exam:history to the top
-      unattempted: (a, b) => (triedSet.has(a.id) ? 1 : 0) - (triedSet.has(b.id) ? 1 : 0) || Number(b.year) - Number(a.year) || b._date - a._date || a.title.localeCompare(b.title),
+      // Unattempted first (signed-in, timed-exam papers only): unattempted first, newest year, then config.js subjectOrder
+      unattempted: (a, b) => (triedSet.has(a.id) ? 1 : 0) - (triedSet.has(b.id) ? 1 : 0) || Number(b.year) - Number(a.year) || rank(a) - rank(b) || b._date - a._date || a.title.localeCompare(b.title),
       // Oldest added: earliest upload date first
       old: (a, b) => a._date - b._date || a.title.localeCompare(b.title),
       // Tier Rank: highest achievement tier first, ties broken by view (open) count then title
       tier: (a, b) => tierRank(b) - tierRank(a) || openCount(b) - openCount(a) || a.title.localeCompare(b.title)
-    }[state.sort] || ((a, b) => Number(b.year) - Number(a.year) || a.title.localeCompare(b.title));
-    // With no filter or search active, "Latest" groups by subject in the order set in config.js (subjectOrder),
-    // and sorts by year inside each subject. All other sorts order the whole list flat as labelled.
-    const order = CFG.subjectOrder || [];
-    const rank = (r) => { const i = order.indexOf(r.subject); return i < 0 ? order.length : i; };
-    const grouped = state.sort === 'year' && !filtering();
-    return list.sort((a, b) => (grouped ? rank(a) - rank(b) : 0) || by(a, b));
+    }[state.sort] || ((a, b) => b._date - a._date || a.title.localeCompare(b.title));
+    return list.sort(by);
   }
   const filtering = () => !!(state.q || state.cls.length || state.subject.length || state.type.length || state.year.length || state.savedOnly || state.tier.length);
 
@@ -647,7 +645,7 @@
     const isSignedIn = !!(window.Account && window.Account.signedIn && window.Account.signedIn());
     const unOpt = el.sort.querySelector('option[value="unattempted"]');
     if (unOpt) unOpt.hidden = !isSignedIn;
-    if (!isSignedIn && state.sort === 'unattempted') state.sort = 'year';
+    if (!isSignedIn && state.sort === 'unattempted') state.sort = 'recent';
     el.sort.value = state.sort;
   }
   function applyPrefs(p) {
@@ -1948,8 +1946,8 @@
   (async function init() {
     $('#backLink').href = CFG.portfolioUrl;
     $('#notice').textContent = CFG.notice;
-    state.sort = store.get('icse:sort', 'year');
-    if (!VALID_SORTS.includes(state.sort)) state.sort = 'year';
+    state.sort = store.get('icse:sort', 'recent');
+    if (!VALID_SORTS.includes(state.sort)) state.sort = 'recent';
     renderQuick();
     if (!(await load())) return;
     readStartFilters();
