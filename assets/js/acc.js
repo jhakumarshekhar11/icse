@@ -155,7 +155,7 @@
     toast('Pick a short nickname first (3–20 letters/numbers) on the Account tab.');
     setTab('account');
     const inp = $('nickInput');
-    if (inp) { if (!inp.value) inp.value = suggestNick(); inp.focus(); }
+    if (inp) { if (!inp.value) inp.value = suggestNick(); if (!(matchMedia && matchMedia('(pointer: coarse)').matches)) inp.focus(); }
     return '';
   }
 
@@ -711,7 +711,7 @@
   }
 
   $('btnVerifySettings').addEventListener('click', () => root.Account && root.Account.openSettings());
-  $('btnChangeNick').addEventListener('click', () => { setTab('account'); $('nickInput').focus(); });
+  $('btnChangeNick').addEventListener('click', () => { setTab('account'); const inp = $('nickInput'); if (inp && !(matchMedia && matchMedia('(pointer: coarse)').matches)) inp.focus(); });
   $('btnAcctSettings').addEventListener('click', () => root.Account && root.Account.openSettings());
   $('btnSignOut').addEventListener('click', () => root.Account && root.Account.logout());
   $('btnSuggestNick').addEventListener('click', () => { $('nickInput').value = suggestNick(); });
@@ -1228,42 +1228,62 @@
     const warn = d.status === 'claimed'
       ? `Warning: ${d.oName || 'another student'} currently has this duel locked. Deleting it cancels their attempt.`
       : 'This permanently deletes the duel and removes it from the Stranger Lobby.';
+    const prevFocus = document.activeElement;
 
     const scrim = document.createElement('div');
     scrim.className = 'acc-modal-scrim';
     scrim.setAttribute('role', 'dialog');
     scrim.setAttribute('aria-modal', 'true');
+    scrim.setAttribute('aria-labelledby', 'delDuelTitle');
     scrim.innerHTML = `
-      <div class="acc-modal glass">
-        <h3>Delete Duel ${esc(upper)}?</h3>
+      <form class="acc-modal glass" novalidate>
+        <h3 id="delDuelTitle">Delete Duel ${esc(upper)}?</h3>
         <p class="acc-muted">${esc(warn)}</p>
-        <p class="acc-muted">Type <strong>${esc(upper)}</strong> below to verify:</p>
-        <input id="delVerifyIn" type="text" maxlength="10" autocomplete="off" spellcheck="false" placeholder="${esc(upper)}">
+        <label class="acc-muted" for="delVerifyIn">Type <strong>${esc(upper)}</strong> below to verify:</label>
+        <input id="delVerifyIn" type="text" maxlength="10" autocomplete="off" autocapitalize="characters" enterkeyhint="done" spellcheck="false" placeholder="${esc(upper)}" aria-label="Type ${esc(upper)} to confirm deletion">
         <div class="acc-share-acts" style="justify-content:flex-end;margin-top:4px">
           <button class="btn" id="delCancelBtn" type="button">Cancel</button>
-          <button class="btn danger" id="delConfirmBtn" type="button" disabled>Delete permanently</button>
+          <button class="btn danger" id="delConfirmBtn" type="submit" disabled>Delete permanently</button>
         </div>
-      </div>`;
+      </form>`;
     document.body.appendChild(scrim);
+    document.documentElement.classList.add('no-scroll');
 
+    const form = scrim.querySelector('form');
     const inp = scrim.querySelector('#delVerifyIn');
     const okBtn = scrim.querySelector('#delConfirmBtn');
-    const close = () => { document.removeEventListener('keydown', onKey); scrim.remove(); };
-    const onKey = (e) => { if (e.key === 'Escape') close(); };
-    document.addEventListener('keydown', onKey);
+    const close = () => {
+      document.removeEventListener('keydown', onKey, true);
+      document.documentElement.classList.remove('no-scroll');
+      scrim.remove();
+      if (prevFocus && prevFocus.focus && document.contains(prevFocus)) prevFocus.focus({ preventScroll: true });
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+      if (e.key !== 'Tab') return;
+      const f = [...form.querySelectorAll('input:not([disabled]), button:not([disabled])')];
+      if (!f.length) return;
+      const a = f[0], z = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+      else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+      else if (!form.contains(document.activeElement)) { e.preventDefault(); a.focus(); }
+    };
+    document.addEventListener('keydown', onKey, true);
     scrim.addEventListener('click', (e) => { if (e.target === scrim) close(); });
     scrim.querySelector('#delCancelBtn').addEventListener('click', close);
 
     inp.addEventListener('input', () => {
       okBtn.disabled = inp.value.trim().toLowerCase() !== code;
     });
-    okBtn.addEventListener('click', async () => {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (okBtn.disabled) return;
       okBtn.disabled = true;
       okBtn.textContent = 'Deleting…';
       await deleteDuel(code);
       close();
     });
-    inp.focus();
+    if (!(matchMedia && matchMedia('(pointer: coarse)').matches)) inp.focus();
   }
 
   async function deleteDuel(code) {

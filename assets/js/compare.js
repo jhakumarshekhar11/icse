@@ -47,7 +47,9 @@
     el.search.value = '';
     renderResults('');
     renderRefs();
-    requestAnimationFrame(() => el.search.focus({ preventScroll: true }));
+    if (!(matchMedia && matchMedia('(pointer: coarse)').matches)) {
+      requestAnimationFrame(() => el.search.focus({ preventScroll: true }));
+    }
   }
 
   function closePane() {
@@ -520,6 +522,11 @@
   el.zin.addEventListener('click', () => rezoom(1.2));
   el.zout.addEventListener('click', () => rezoom(1 / 1.2));
   el.search.addEventListener('input', () => renderResults(el.search.value));
+  let cmpRz = 0;
+  addEventListener('resize', () => {
+    clearTimeout(cmpRz);
+    cmpRz = setTimeout(() => { if (S.open && S.doc) refit(); }, 150);
+  });
   addEventListener('viewer:close', closePane);   // main viewer closing takes the compare pane with it
   // Main viewer opened a (new) paper: show/hide the Compare button based on ITS type, and
   // drop any compare pane that was open for the previous paper.

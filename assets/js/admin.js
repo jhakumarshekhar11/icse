@@ -59,6 +59,10 @@
   }
 
   const modals = [];
+  function syncModalLock() {
+    if (modals.length) document.documentElement.classList.add('no-scroll');
+    else if (!(window.Viewer && Viewer.isOpen && Viewer.isOpen())) document.documentElement.classList.remove('no-scroll');
+  }
   function modal(html, { cls = '', closable = true, scroll = false, guardClose = null } = {}) {
     const dlg = document.createElement('div');
     dlg.className = 'dlg' + (scroll ? ' scroll' : ''); dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-modal', 'true');
@@ -68,6 +72,7 @@
     m.close = () => {
       const i = modals.indexOf(m); if (i < 0) return;
       modals.splice(i, 1); dlg.remove();
+      syncModalLock();
       if (m.onClose) m.onClose();
       if (m.prev && m.prev.focus && document.contains(m.prev)) m.prev.focus({ preventScroll: true });
     };
@@ -76,10 +81,11 @@
     // for itself whether, and when, to call the proceed function it's given.
     m.requestClose = guardClose ? () => guardClose(m.close) : m.close;
     m.prev = document.activeElement;
-    if (closable) dlg.addEventListener('mousedown', (e) => { if (e.target === dlg) m.requestClose(); });
+    if (closable) dlg.addEventListener('click', (e) => { if (e.target === dlg) m.requestClose(); });
     modals.push(m);
+    syncModalLock();
     const f = dlg.querySelector('[autofocus],input,select,textarea,button,a[href]');
-    if (f) f.focus({ preventScroll: true });
+    if (f && !(matchMedia && matchMedia('(pointer: coarse)').matches && /^(input|textarea|select)$/i.test(f.tagName))) f.focus({ preventScroll: true });
     return m;
   }
   document.addEventListener('keydown', (e) => {
@@ -2140,9 +2146,14 @@
       </div>`;
     }).join('') || '<p class="hint">No tiers yet.</p>';
     $('#tierSave').disabled = !t.dirty; $('#tierReset').disabled = !t.dirty;
+    const tbar = $('#tierCard .tax-save'); if (tbar) tbar.classList.toggle('is-dirty', !!t.dirty);
     $('#tierHint').textContent = t.dirty ? 'Unsaved changes. Tiers are shown lowest to highest; saving reorders them by view threshold.' : 'Badge colours and thresholds shown here are what the public site and the Edit sheet use right now.';
   }
-  const tierDirty = () => { state.tiers.dirty = true; $('#tierSave').disabled = false; $('#tierReset').disabled = false; $('#tierHint').textContent = 'Unsaved changes. Tiers are shown lowest to highest; saving reorders them by view threshold.'; };
+  const tierDirty = () => {
+    state.tiers.dirty = true; $('#tierSave').disabled = false; $('#tierReset').disabled = false;
+    const tbar = $('#tierCard .tax-save'); if (tbar) tbar.classList.add('is-dirty');
+    $('#tierHint').textContent = 'Unsaved changes. Tiers are shown lowest to highest; saving reorders them by view threshold.';
+  };
   enableDragReorder('#tierList', () => state.tiers && state.tiers.items, () => { tierDirty(); renderTiers(); });
   $('#tierList').addEventListener('input', (e) => {
     const row = e.target.closest('.trow'); if (!row) return; const x = state.tiers.items[row.dataset.i]; const k = e.target.dataset.k;
@@ -2237,6 +2248,7 @@
         <label class="fld"><span>Total marks</span><input type="number" data-x="marks" min="10" max="200" inputmode="numeric" value="${esc(t.marks[r.id] || '')}" placeholder="${r.id === 'default' ? baseMarks('') : baseMarks(r.id)}" aria-label="Total marks for ${esc(r.name)}"></label>
       </div>`).join('');
     $('#xdSave').disabled = !t.dirty; $('#xdReset').disabled = !t.dirty;
+    const xbar = $('#xdCard .tax-save'); if (xbar) xbar.classList.toggle('is-dirty', !!t.dirty);
     $('#xdHint').textContent = t.dirty ? 'Unsaved changes.' : 'Grey numbers are the built-in values from config.js.';
   }
   $('#xdList').addEventListener('input', (e) => {
@@ -2244,7 +2256,9 @@
     const v = parseInt(inp.value, 10), k = inp.dataset.x, id = row.dataset.id;
     if (inp.value.trim() === '' || isNaN(v)) delete state.xd[k][id]; else state.xd[k][id] = v;
     inp.removeAttribute('aria-invalid');
-    state.xd.dirty = true; $('#xdSave').disabled = false; $('#xdReset').disabled = false; $('#xdHint').textContent = 'Unsaved changes.';
+    state.xd.dirty = true; $('#xdSave').disabled = false; $('#xdReset').disabled = false;
+    const xbar = $('#xdCard .tax-save'); if (xbar) xbar.classList.add('is-dirty');
+    $('#xdHint').textContent = 'Unsaved changes.';
   });
   $('#xdReset').addEventListener('click', resetXd);
   $('#xdSave').addEventListener('click', async () => {

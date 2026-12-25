@@ -341,7 +341,8 @@
 
   /* ---------- zoom / navigation ---------- */
   function setScale(next, fx, fy) {
-    next = clamp(next, MIN_SCALE, MAX_SCALE);
+    const lo = Math.max(0.15, MIN_SCALE * (S.base || 1)), hi = Math.max(MAX_SCALE, MAX_SCALE * (S.base || 1));
+    next = clamp(next, lo, hi);
     if (!S.doc || Math.abs(next - S.scale) < 1e-4) return;
     const sc = el.scroll;
     if (fx == null) fx = sc.clientWidth / 2;
@@ -471,16 +472,17 @@
     zoomBy(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
   }, { passive: false });
 
-  let pinch = null, swipe = null;
+  let pinch = null, swipe = null, lastTap = null;
   const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
   el.scroll.addEventListener('touchstart', (e) => {
     if (e.touches.length === 2) {
       const r = el.scroll.getBoundingClientRect();
       const mx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left;
       const my = (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top;
-      pinch = { d: dist(e.touches), k: 1, mx, my };
+      pinch = { d: dist(e.touches), k: 1, mx, my, tx: 0, ty: 0 };
       el.pages.style.transformOrigin = (el.scroll.scrollLeft + mx) + 'px ' + (el.scroll.scrollTop + my) + 'px';
       swipe = null;
+      lastTap = null;
     } else if (e.touches.length === 1 && !pinch) {
       swipe = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
     } else swipe = null;
@@ -489,18 +491,25 @@
   el.scroll.addEventListener('touchmove', (e) => {
     if (pinch && e.touches.length === 2) {
       e.preventDefault();
-      const lo = MIN_SCALE / S.scale, hi = MAX_SCALE / S.scale;
+      const r = el.scroll.getBoundingClientRect();
+      const mx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left;
+      const my = (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top;
+      const lo = Math.max(0.15, MIN_SCALE * (S.base || 1)) / S.scale;
+      const hi = Math.max(MAX_SCALE, MAX_SCALE * (S.base || 1)) / S.scale;
       pinch.k = clamp(dist(e.touches) / pinch.d, lo, hi);
-      el.pages.style.transform = 'scale(' + pinch.k + ')';
+      pinch.tx = mx - pinch.mx;
+      pinch.ty = my - pinch.my;
+      el.pages.style.transform = `translate3d(${pinch.tx}px, ${pinch.ty}px, 0) scale(${pinch.k})`;
     }
   }, { passive: false });
 
   const endTouch = (e) => {
     if (pinch && e.touches.length < 2) {
-      const { k, mx, my } = pinch;
+      const { k, mx, my, tx, ty } = pinch;
       pinch = null;
       el.pages.style.transform = ''; el.pages.style.transformOrigin = '';
       zoomBy(k, mx, my);
+      if (tx || ty) { el.scroll.scrollLeft -= tx; el.scroll.scrollTop -= ty; }
       swipe = null;
       return;
     }
@@ -508,12 +517,26 @@
       const t = e.changedTouches[0];
       const dx = t.clientX - swipe.x, dy = t.clientY - swipe.y, dt = Date.now() - swipe.t;
       const wide = el.scroll.scrollWidth > el.scroll.clientWidth + 2;
-      if (!wide && !String(window.getSelection() || '') && dt < 450 && Math.abs(dx) > 70 && Math.abs(dy) < 45) goTo(S.cur + (dx < 0 ? 1 : -1));
+      const nearEdge = swipe.x < 24 || swipe.x > innerWidth - 24;
+      if (!nearEdge && !wide && !String(window.getSelection() || '') && dt < 450 && Math.abs(dx) > 70 && Math.abs(dy) < 45) {
+        goTo(S.cur + (dx < 0 ? 1 : -1));
+      } else if (dt < 260 && Math.abs(dx) < 12 && Math.abs(dy) < 12 && S.doc) {
+        const now = Date.now();
+        if (lastTap && now - lastTap.t < 320 && Math.hypot(t.clientX - lastTap.x, t.clientY - lastTap.y) < 28) {
+          const r = el.scroll.getBoundingClientRect();
+          const fx = t.clientX - r.left, fy = t.clientY - r.top;
+          lastTap = null;
+          if (S.scale > (S.base || 1) * 1.15) fitWidth();
+          else zoomBy(1.8, fx, fy);
+        } else {
+          lastTap = { t: now, x: t.clientX, y: t.clientY };
+        }
+      }
     }
     swipe = null;
   };
   el.scroll.addEventListener('touchend', endTouch, { passive: true });
-  el.scroll.addEventListener('touchcancel', () => { if (pinch) { el.pages.style.transform = ''; pinch = null; } swipe = null; }, { passive: true });
+  el.scroll.addEventListener('touchcancel', () => { if (pinch) { el.pages.style.transform = ''; el.pages.style.transformOrigin = ''; pinch = null; } swipe = null; }, { passive: true });
 
 
   /* ---------- toolbar wiring ---------- */
