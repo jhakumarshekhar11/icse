@@ -146,11 +146,18 @@
   function union(loc, rem) {
     const progress = Object.assign({}, loc.progress);
     Object.entries(rem.progress).forEach(([rid, v]) => { if (!progress[rid] || (v.at || 0) >= (progress[rid].at || 0)) progress[rid] = v; });
+    const mergedPrefs = Object.assign({}, loc.prefs, rem.prefs);
+    if (loc.prefs.life || rem.prefs.life) {
+      mergedPrefs.life = lifeRank(rem.prefs.life) > lifeRank(loc.prefs.life) ? rem.prefs.life : loc.prefs.life;
+    }
+    if (loc.prefs.goals || rem.prefs.goals) {
+      mergedPrefs.goals = Object.assign({}, loc.prefs.goals, rem.prefs.goals);
+    }
     return {
       saved: Object.assign({}, loc.saved, rem.saved),
       history: Object.assign({}, loc.history, rem.history),
       progress,
-      prefs: Object.assign({}, loc.prefs, rem.prefs, (loc.prefs.life || rem.prefs.life) ? { life: lifeRank(rem.prefs.life) > lifeRank(loc.prefs.life) ? rem.prefs.life : loc.prefs.life } : {}),
+      prefs: mergedPrefs,
       // a finished duel is never replaced by an older unfinished copy
       duels: Object.entries(rem.duels || {}).reduce((all, [k, v]) => {
         if (!(all[k] && all[k].status === 'done' && v.status !== 'done')) all[k] = v;
@@ -197,7 +204,12 @@
   const hint = () => jget(K.hint, null);
   const signedIn = () => !!user || !!hint();
 
-  function setStatus(s) { status = s; if (s === 'synced') lastSync = Date.now(); renderMenu(); }
+  function setStatus(s) {
+    status = s;
+    if (s === 'synced') lastSync = Date.now();
+    renderMenu();
+    emit('account:status', { status: s, lastSync });
+  }
 
   function remoteOf(snap) {
     const d = snap.exists() ? snap.data() : {};
@@ -1281,11 +1293,19 @@
       return Array.isArray(s) ? [...new Set(s.filter((x) => typeof x === 'string' && okKey(x)))].sort() : [];
     },
     setSubjects: (list) => {
-      const clean = Array.isArray(list) ? [...new Set(list.filter((x) => typeof x === 'string' && okKey(x)))].sort() : [];
-      clean.length ? jset(K.subjects, clean) : LS.del(K.subjects);
-      emit('icse:pref', { key: 'subjects', value: clean });
-      emit('account:data', { subjects: clean });
-      return clean;
+      const cleanList = Array.isArray(list) ? [...new Set(list.filter((x) => typeof x === 'string' && okKey(x)))].sort() : [];
+      cleanList.length ? jset(K.subjects, cleanList) : LS.del(K.subjects);
+      if (user || hint()) {
+        enqueue([{ d: 'prefs', k: 'subjects', v: cleanList.length ? cleanList : null }]);
+        if (mirror) {
+          if (cleanList.length) mirror.prefs.subjects = cleanList.slice();
+          else delete mirror.prefs.subjects;
+        } else dirtyBefore = true;
+        scheduleFlush(250);
+      }
+      emit('icse:pref', { key: 'subjects', value: cleanList });
+      emit('account:data', { subjects: cleanList });
+      return cleanList;
     },
     goals: () => {
       const g = objOf(jget(K.goals, {}));
@@ -1305,10 +1325,24 @@
         if (!Number.isFinite(n) || n < 1 || n > 100) return null;
         g[subjectId] = n;
       }
-      Object.keys(g).length ? jset(K.goals, g) : LS.del(K.goals);
-      emit('icse:pref', { key: 'goals', value: g });
-      emit('account:data', { goals: g });
-      return g;
+      const cleanGoals = {};
+      Object.entries(g).forEach(([k, v]) => {
+        const n = Math.round(Number(v));
+        if (okKey(k) && Number.isFinite(n) && n >= 1 && n <= 100) cleanGoals[k] = n;
+      });
+      const hasAny = Object.keys(cleanGoals).length > 0;
+      hasAny ? jset(K.goals, cleanGoals) : LS.del(K.goals);
+      if (user || hint()) {
+        enqueue([{ d: 'prefs', k: 'goals', v: hasAny ? cleanGoals : null }]);
+        if (mirror) {
+          if (hasAny) mirror.prefs.goals = clone(cleanGoals);
+          else delete mirror.prefs.goals;
+        } else dirtyBefore = true;
+        scheduleFlush(250);
+      }
+      emit('icse:pref', { key: 'goals', value: cleanGoals });
+      emit('account:data', { goals: cleanGoals });
+      return cleanGoals;
     },
     syncLeaderboards,
     getToken: async () => {

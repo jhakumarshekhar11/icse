@@ -342,10 +342,8 @@
     av.textContent = '';
     $('profileName').textContent = nick || u.name || (u.email ? u.email.split('@')[0] : 'Student');
     $('profileEmail').textContent = u.email || '';
-    const stEl = $('profileStatus');
     const st = A.status ? A.status() : 'synced';
-    stEl.textContent = st === 'verify' ? 'Verify your email to use Leaderboards & Duels' : st === 'offline' ? 'Offline' : 'Signed in & synced';
-    stEl.className = 'acc-status' + (st === 'synced' ? ' ok' : '');
+    syncStatusBadge(st);
     if (u.photo) {
       const img = document.createElement('img');
       img.src = u.photo; img.alt = ''; img.referrerPolicy = 'no-referrer';
@@ -1435,7 +1433,21 @@
   });
 
   /* ---------- Boot ---------- */
+  const syncStatusBadge = (st) => {
+    const stEl = $('profileStatus');
+    if (!stEl) return;
+    stEl.textContent = st === 'verify'
+      ? 'Verify your email to use Leaderboards & Duels'
+      : st === 'syncing' ? 'Syncing to account…'
+      : st === 'offline' ? 'Offline (saved on device)'
+      : st === 'error' ? 'Sync paused (saved on device)'
+      : 'Signed in & synced';
+    stEl.className = 'acc-status' + (st === 'synced' ? ' ok' : '');
+  };
   root.addEventListener('account:state', syncGate);
+  root.addEventListener('account:status', (e) => {
+    if (e.detail && e.detail.status) syncStatusBadge(e.detail.status);
+  });
   root.addEventListener('account:data', () => { renderAccount(); renderMyDuels(); });
   root.addEventListener('exam:history', renderAccount);
   root.addEventListener('account:lb-synced', () => {
