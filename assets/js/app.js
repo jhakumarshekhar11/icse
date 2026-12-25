@@ -1510,14 +1510,35 @@
      Each exam renders as its own standalone glass countdown card inside a masked
      scroll-snap viewport so the previous card's bottom and next card's top emerge
      softly from the background. Time comes from the HTTP Date header (server clock). */
+  let examTimer = 0, examAbort = null, examHooked = false, examSig = '';
+  const readMySubjects = () => {
+    try {
+      const s = JSON.parse(localStorage.getItem('icse:subjects') || '[]');
+      return Array.isArray(s) ? s.filter((x) => typeof x === 'string') : [];
+    } catch (e) { return []; }
+  };
+
   async function loadExams() {
     const box = $('#exams'); if (!box) return;
+    if (!examHooked) {
+      examHooked = true;
+      addEventListener('account:data', (e) => {
+        if (!e.detail || !('subjects' in e.detail)) return;
+        const nextSig = readMySubjects().slice().sort().join(',');
+        if (nextSig !== examSig) loadExams();
+      });
+    }
+    if (examTimer) { clearInterval(examTimer); examTimer = 0; }
+    if (examAbort) examAbort.abort();
+    examAbort = new AbortController();
+    const sig = examAbort.signal;
     try {
       const t0 = performance.now();
       const r = await fetch('/data/exams.json?t=' + Date.now(), { cache: 'no-store' });
       const t1 = performance.now();
-      if (!r.ok) return;
+      if (!r.ok || sig.aborted) return;
       const d = await r.json();
+      if (sig.aborted) return;
 
       // Server time at the moment the response arrived (falls back to the device clock if the header is missing)
       let serverNow = Date.now();
@@ -1549,9 +1570,17 @@
       const subPanelEl = $('#examSubPanel');
       const metaNoteEl = $('#examMetaNote');
       if (!stackEl) return;
+      if (subPanelEl) { subPanelEl.hidden = true; subPanelEl.textContent = ''; }
 
       const unitsHtml = () => ['days', 'hours', 'mins', 'secs'].map((u) => `<div><b data-u="${u}">0</b><span>${u}</span></div>`).join('');
-      const rawPapers = Array.isArray(d.papers) ? d.papers.filter((p) => p && p.date && p.show !== false) : [];
+      const mySubs = readMySubjects();
+      examSig = mySubs.slice().sort().join(',');
+      const mySet = new Set(mySubs);
+      const basePapers = Array.isArray(d.papers) ? d.papers.filter((p) => p && p.date && p.show !== false) : [];
+      const filteredPapers = mySet.size
+        ? basePapers.filter((p) => Array.isArray(p.siteSubjects) && p.siteSubjects.some((sid) => mySet.has(sid)))
+        : basePapers;
+      const rawPapers = filteredPapers.length ? filteredPapers : basePapers;
 
       // Legacy single-date fallback when data/exams.json has no papers array
       if (!rawPapers.length) {
@@ -1710,7 +1739,7 @@
 
       stackEl.addEventListener('scroll', () => {
         if (!scrollRaf) scrollRaf = requestAnimationFrame(syncCenter);
-      }, { passive: true });
+      }, { passive: true, signal: sig });
 
       stackEl.addEventListener('click', (e) => {
         const btn = e.target.closest('.exam-sub-btn');
@@ -1724,7 +1753,7 @@
         if (!card) return;
         const idx = Number(card.dataset.idx);
         if (idx !== centerIdx) scrollToCard(idx, true);
-      });
+      }, { signal: sig });
 
       stackEl.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && openSubIdx >= 0) { closeSubPanel(); return; }
@@ -1735,11 +1764,11 @@
           e.preventDefault();
           scrollToCard(centerIdx - 1, true);
         }
-      });
+      }, { signal: sig });
 
       addEventListener('resize', () => {
         if (centerIdx >= 0 && !box.hidden) scrollToCard(centerIdx, false);
-      }, { passive: true });
+      }, { passive: true, signal: sig });
 
       const syncActive = (t, scrollNow) => {
         const idx = nextIndex(t);
@@ -1794,12 +1823,13 @@
       syncActive(now(), true);
 
       const tick = () => {
+        if (sig.aborted) { clearInterval(examTimer); examTimer = 0; return; }
         const t = now();
         const idx = syncActive(t, true);
         updateCountdowns(t);
-        if (idx < 0) clearInterval(timer);
+        if (idx < 0) { clearInterval(examTimer); examTimer = 0; }
       };
-      const timer = setInterval(tick, 1000);
+      examTimer = setInterval(tick, 1000);
       tick();
     } catch (e) { /* no countdown if the file is missing or invalid */ }
   }

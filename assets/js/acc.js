@@ -16,6 +16,8 @@
     saved: 'icse:saved',
     hist: 'icse:exam:history',
     duels: 'icse:duels:mine',
+    subjects: 'icse:subjects',
+    goals: 'icse:goals',
     lbCache: 'icse:lb:cache:',
     lobbyCache: 'icse:duel:lobby'
   };
@@ -160,6 +162,11 @@
   /* ---------- State ---------- */
   let resourcesById = new Map();
   let subjectsById = new Map();
+  let subjectsList = [];
+  let subjectAccent = new Map();
+  let examBySubject = new Map();
+  let readySort = 'priority';
+  let readyDirty = false;
   let lbBoard = 'daily';
   let lbSort = 'xp';
   let lbData = {};
@@ -169,23 +176,53 @@
   let pendingDuelCode = new URLSearchParams(location.search).get('duel') || '';
   let bootedSignedIn = false;
 
+  const utcDay = (ds) => {
+    const [y, m, dd] = String(ds || '').split('-').map(Number);
+    return (y && m && dd) ? Date.UTC(y, m - 1, dd) / 86400000 : NaN;
+  };
+  const todayUtcDay = () => {
+    const d = new Date();
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
+  };
+
   async function loadResources() {
     try {
-      const res = await fetch(CFG.dataUrl || '/data/resources.json');
-      if (!res.ok) return;
-      const data = await res.json();
-      const subSel = $('lobbySubjectFilter');
-      (data.subjects || []).forEach((s) => {
-        if (!s || !s.id) return;
-        subjectsById.set(s.id, s.name || s.id);
-        if (subSel) {
-          const opt = document.createElement('option');
-          opt.value = s.id;
-          opt.textContent = s.name || s.id;
-          subSel.appendChild(opt);
-        }
-      });
-      (data.resources || []).forEach((r) => { if (r && r.id) resourcesById.set(r.id, r); });
+      const [resR, exR] = await Promise.all([
+        fetch(CFG.dataUrl || '/data/resources.json'),
+        fetch('/data/exams.json').catch(() => null)
+      ]);
+      if (resR && resR.ok) {
+        const data = await resR.json();
+        const subSel = $('lobbySubjectFilter');
+        subjectsList = [];
+        (data.subjects || []).forEach((s) => {
+          if (!s || !s.id) return;
+          subjectsList.push(s);
+          subjectsById.set(s.id, s.name || s.id);
+          if (s.accent) subjectAccent.set(s.id, s.accent);
+          if (subSel) {
+            const opt = document.createElement('option');
+            opt.value = s.id;
+            opt.textContent = s.name || s.id;
+            subSel.appendChild(opt);
+          }
+        });
+        (data.resources || []).forEach((r) => { if (r && r.id) resourcesById.set(r.id, r); });
+      }
+      if (exR && exR.ok) {
+        const ex = await exR.json();
+        const tz = ex.timezone || '+05:30';
+        (ex.papers || []).forEach((p) => {
+          if (!p || !p.date || !Array.isArray(p.siteSubjects)) return;
+          const startMs = Date.parse(`${p.date}T${p.time || '10:15'}:00${tz}`);
+          const [y, m, dd] = String(p.date).split('-').map(Number);
+          const label = (y && m && dd) ? new Date(y, m - 1, dd).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : p.date;
+          p.siteSubjects.forEach((sid) => {
+            const prev = examBySubject.get(sid);
+            if (!prev || startMs < prev.startMs) examBySubject.set(sid, { date: p.date, dayKey: utcDay(p.date), startMs, label, subject: p.subject });
+          });
+        });
+      }
     } catch { /* offline */ }
   }
 
@@ -363,6 +400,9 @@
     }
 
     syncAttemptFields();
+    renderMySubjects();
+    renderReadiness();
+    syncLobbySubjectOption();
     const sl = $('savedList');
     if (!stats.saved.length) {
       sl.innerHTML = '<p class="acc-empty">No bookmarked papers yet.</p>';
@@ -375,6 +415,301 @@
           </div>
         </a>`).join('');
     }
+  }
+
+  /* ---------- My Subjects & Target Score Readiness ---------- */
+  const readMySubjects = () => {
+    if (root.Account && root.Account.subjects) return root.Account.subjects();
+    const s = LS.get(K.subjects, []);
+    return Array.isArray(s) ? [...new Set(s.filter((x) => typeof x === 'string'))].sort() : [];
+  };
+  const saveMySubjects = (list) => {
+    if (root.Account && root.Account.setSubjects) return root.Account.setSubjects(list);
+    const clean = [...new Set((list || []).filter((x) => typeof x === 'string'))].sort();
+    try { clean.length ? localStorage.setItem(K.subjects, JSON.stringify(clean)) : localStorage.removeItem(K.subjects); } catch { /* ignore */ }
+    root.dispatchEvent(new CustomEvent('icse:pref', { detail: { key: 'subjects', value: clean } }));
+    return clean;
+  };
+  const readGoals = () => {
+    if (root.Account && root.Account.goals) return root.Account.goals();
+    const g = LS.get(K.goals, {});
+    return (g && typeof g === 'object' && !Array.isArray(g)) ? g : {};
+  };
+  const saveGoal = (sid, pct) => {
+    if (root.Account && root.Account.setGoal) return root.Account.setGoal(sid, pct);
+    const g = Object.assign({}, readGoals());
+    if (pct == null || String(pct).trim() === '') delete g[sid];
+    else {
+      const n = Math.round(Number(pct));
+      if (!Number.isFinite(n) || n < 1 || n > 100) return null;
+      g[sid] = n;
+    }
+    try { Object.keys(g).length ? localStorage.setItem(K.goals, JSON.stringify(g)) : localStorage.removeItem(K.goals); } catch { /* ignore */ }
+    root.dispatchEvent(new CustomEvent('icse:pref', { detail: { key: 'goals', value: g } }));
+    return g;
+  };
+
+  function syncLobbySubjectOption() {
+    const subSel = $('lobbySubjectFilter');
+    if (!subSel) return;
+    const mine = readMySubjects();
+    let opt = subSel.querySelector('option[value="__mine__"]');
+    if (mine.length) {
+      if (!opt) {
+        opt = document.createElement('option');
+        opt.value = '__mine__';
+        subSel.insertBefore(opt, subSel.children[1] || null);
+      }
+      opt.textContent = `My subjects (${mine.length})`;
+    } else if (opt) {
+      if (subSel.value === '__mine__') subSel.value = '';
+      opt.remove();
+    }
+  }
+
+  function renderMySubjects() {
+    const host = $('mySubjectsList');
+    const cnt = $('mySubjectsCount');
+    if (!host) return;
+    if (!subjectsList.length) {
+      host.innerHTML = '<p class="acc-empty">No subjects loaded yet.</p>';
+      return;
+    }
+    const validIds = new Set(subjectsList.map((s) => s.id));
+    const selected = readMySubjects().filter((id) => validIds.has(id));
+    const selSet = new Set(selected);
+    if (cnt) cnt.textContent = selected.length ? `${selected.length} of ${subjectsList.length} selected` : `All ${subjectsList.length} shown`;
+
+    host.innerHTML = subjectsList.map((s) => {
+      const on = selSet.has(s.id);
+      const color = s.accent || '#888';
+      return `<button type="button" class="subj-pick${on ? ' on' : ''}" data-pick-subj="${esc(s.id)}" aria-pressed="${on}" style="--accent:${esc(color)}">` +
+        `<i class="subj-dot" aria-hidden="true"></i><span>${esc(s.name || s.id)}</span>` +
+        (on ? `<span class="subj-chk" aria-hidden="true">✓</span>` : '') +
+        `</button>`;
+    }).join('');
+  }
+
+  const subjListEl = $('mySubjectsList');
+  if (subjListEl) {
+    subjListEl.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pick-subj]');
+      if (!b) return;
+      const sid = b.dataset.pickSubj;
+      const cur = new Set(readMySubjects());
+      cur.has(sid) ? cur.delete(sid) : cur.add(sid);
+      saveMySubjects([...cur]);
+      renderMySubjects();
+      renderReadiness();
+      syncLobbySubjectOption();
+      if (panels.duels && !panels.duels.hidden) renderLobby();
+    });
+  }
+  const btnSubjAll = $('btnSubjAll');
+  if (btnSubjAll) btnSubjAll.addEventListener('click', () => {
+    saveMySubjects(subjectsList.map((s) => s.id));
+    renderMySubjects(); renderReadiness(); syncLobbySubjectOption();
+    toast('All subjects selected');
+  });
+  const btnSubjClear = $('btnSubjClear');
+  if (btnSubjClear) btnSubjClear.addEventListener('click', () => {
+    saveMySubjects([]);
+    renderMySubjects(); renderReadiness(); syncLobbySubjectOption();
+    if (panels.duels && !panels.duels.hidden) renderLobby();
+    toast('Subject filter cleared (showing all)');
+  });
+
+  function computeReadiness() {
+    const validIds = new Set(subjectsList.map((s) => s.id));
+    const chosen = readMySubjects().filter((id) => validIds.has(id));
+    const targetList = chosen.length ? subjectsList.filter((s) => chosen.includes(s.id)) : subjectsList;
+    const goals = readGoals();
+    const hist = (LS.get(K.hist, []) || []).filter((a) => a && a.rid);
+    const bySub = new Map();
+
+    // Sort newest first so index 0 is latest scored attempt
+    hist.slice().sort((a, b) => toMs(b.at) - toMs(a.at)).forEach((a) => {
+      const total = a.total > 0 ? Number(a.total) : (a.max > 0 ? Number(a.max) : 0);
+      if (!Number.isFinite(a.score) || !(total > 0)) return;
+      const sid = a.subject || paperSubject(a.rid);
+      if (!sid) return;
+      const pct = Math.max(0, Math.min(100, (Number(a.score) / total) * 100));
+      if (!bySub.has(sid)) bySub.set(sid, []);
+      bySub.get(sid).push(pct);
+    });
+
+    const today = todayUtcDay();
+    return targetList.map((s) => {
+      const scores = bySub.get(s.id) || [];
+      const count = scores.length;
+      const avg = count ? scores.reduce((sum, x) => sum + x, 0) / count : null;
+      const trend = count >= 2 ? scores[0] - scores[1] : null;
+      const goal = Number.isFinite(Number(goals[s.id])) && Number(goals[s.id]) >= 1 ? Math.round(Number(goals[s.id])) : null;
+      const gap = (avg != null && goal != null) ? avg - goal : null;
+      const ex = examBySubject.get(s.id) || null;
+      const daysLeft = ex && Number.isFinite(ex.dayKey) ? Math.round(ex.dayKey - today) : null;
+      return { id: s.id, name: s.name || s.id, accent: s.accent || '#888', count, avg, trend, goal, gap, ex, daysLeft };
+    });
+  }
+
+  function statusForRow(r, goalOverride) {
+    const goal = goalOverride === undefined ? r.goal : goalOverride;
+    if (r.avg != null && goal != null) {
+      const diff = Math.round(r.avg - goal);
+      if (diff >= 0) return { cls: 'ok', text: diff === 0 ? `On ${goal}% target` : `+${diff}% ahead of ${goal}%` };
+      return { cls: diff <= -10 ? 'bad' : 'warn', text: `${Math.abs(diff)}% below ${goal}% goal` };
+    }
+    if (r.avg != null) return { cls: 'dim', text: `${r.count} scored paper${r.count === 1 ? '' : 's'} · set a goal` };
+    if (goal != null) return { cls: 'dim', text: `Goal: ${goal}% · no scored papers yet` };
+    return { cls: 'dim', text: 'No scored attempts yet' };
+  }
+
+  function updateReadyInsight(rows) {
+    const el = $('readyInsight');
+    if (!el) return;
+    const below = rows.filter((r) => r.gap != null && r.gap < 0).sort((a, b) => a.gap - b.gap);
+    const targeted = rows.filter((r) => r.gap != null);
+    if (below.length) {
+      const w = below[0];
+      const exNote = w.daysLeft != null && w.daysLeft >= 0 ? ` · exam in ${w.daysLeft}d` : '';
+      el.textContent = `Focus: ${w.name} (${Math.round(w.avg)}% vs ${w.goal}% goal${exNote})`;
+    } else if (targeted.length) {
+      el.textContent = `On track! ${targeted.length} targeted subject${targeted.length === 1 ? '' : 's'} meet or beat your goal.`;
+    } else {
+      el.textContent = 'Set target % goals and finish timed exams to track your readiness per subject.';
+    }
+  }
+
+  function renderReadiness(force) {
+    const host = $('readyGrid');
+    if (!host) return;
+    if (!force && host.contains(document.activeElement) && document.activeElement.classList.contains('ready-goal-in')) {
+      readyDirty = true;
+      return;
+    }
+    readyDirty = false;
+    if (!subjectsList.length) {
+      host.innerHTML = '<p class="acc-empty">No subjects loaded yet.</p>';
+      return;
+    }
+    const rows = computeReadiness();
+    updateReadyInsight(rows);
+
+    const examRank = (r) => (r.daysLeft != null && r.daysLeft >= 0 ? r.daysLeft : (r.daysLeft != null ? 9000 + r.daysLeft : 9999));
+    rows.sort((a, b) => {
+      if (readySort === 'exam') return examRank(a) - examRank(b) || a.name.localeCompare(b.name);
+      if (readySort === 'score') {
+        const sa = a.avg != null ? a.avg : 999, sb = b.avg != null ? b.avg : 999;
+        return sa - sb || examRank(a) - examRank(b);
+      }
+      // priority: biggest gap below goal -> goal set with no score -> lowest avg without goal -> unscored without goal
+      const tier = (r) => (r.gap != null && r.gap < 0 ? 0 : r.goal != null && r.avg == null ? 1 : r.avg != null && r.goal == null ? 2 : r.gap != null ? 3 : 4);
+      const ta = tier(a), tb = tier(b);
+      if (ta !== tb) return ta - tb;
+      if (ta === 0) return a.gap - b.gap || examRank(a) - examRank(b);
+      if (ta === 2) return a.avg - b.avg || examRank(a) - examRank(b);
+      if (ta === 3) return a.gap - b.gap || examRank(a) - examRank(b);
+      return examRank(a) - examRank(b) || a.name.localeCompare(b.name);
+    });
+
+    host.innerHTML = rows.map((r) => {
+      const avgTxt = r.avg != null ? `${Math.round(r.avg)}%` : '—';
+      const trendHtml = r.trend != null
+        ? (() => {
+            const tr = Math.round(r.trend);
+            const cls = tr > 0 ? 'up' : tr < 0 ? 'down' : 'flat';
+            const arrow = tr > 0 ? '↑ +' : tr < 0 ? '↓ ' : '→ ';
+            return `<span class="ready-trend ${cls}" title="Change vs previous scored attempt">${arrow}${tr}%</span>`;
+          })()
+        : '';
+      const exTxt = r.daysLeft != null
+        ? (r.daysLeft < 0 ? 'Done' : r.daysLeft === 0 ? 'Today' : `In ${r.daysLeft}d`)
+        : '';
+      const exTitle = r.ex ? `Board exam: ${r.ex.subject} (${r.ex.label})` : '';
+      const st = statusForRow(r);
+      const fillW = r.avg != null ? Math.max(0, Math.min(100, r.avg)) : 0;
+      const tickHtml = r.goal != null
+        ? `<i class="ready-goal-mark" style="left:${r.goal}%" title="Goal: ${r.goal}%"></i>`
+        : '';
+      return `<article class="ready-card" data-sid="${esc(r.id)}" style="--accent:${esc(r.accent)}">` +
+        `<div class="ready-top">` +
+        `<a class="ready-subj" href="/?subject=${encodeURIComponent(r.id)}" title="Open ${esc(r.name)} resources"><i class="subj-dot" aria-hidden="true"></i><span>${esc(r.name)}</span></a>` +
+        (exTxt ? `<span class="ready-days${r.daysLeft != null && r.daysLeft >= 0 && r.daysLeft <= 14 ? ' soon' : ''}" title="${esc(exTitle)}">${esc(exTxt)}</span>` : '') +
+        `</div>` +
+        `<div class="ready-mid">` +
+        `<div class="ready-stat"><strong>${esc(avgTxt)}</strong>${trendHtml}</div>` +
+        `<label class="ready-goal-lbl"><span>Goal</span><input class="ready-goal-in" type="number" min="1" max="100" step="1" inputmode="numeric" value="${r.goal != null ? r.goal : ''}" placeholder="%" aria-label="Target score percentage for ${esc(r.name)}"></label>` +
+        `</div>` +
+        `<div class="ready-bar" aria-hidden="true"><i class="ready-fill" style="width:${fillW}%"></i>${tickHtml}</div>` +
+        `<p class="ready-foot ${st.cls}" data-status>${esc(st.text)}</p>` +
+        `</article>`;
+    }).join('');
+  }
+
+  const readySortSeg = $('readySortSeg');
+  if (readySortSeg) {
+    readySortSeg.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-rsort]');
+      if (!b) return;
+      readySort = b.dataset.rsort;
+      readySortSeg.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('on', x === b));
+      renderReadiness(true);
+    });
+  }
+
+  const readyGridEl = $('readyGrid');
+  if (readyGridEl) {
+    const previewGoal = (input) => {
+      const card = input.closest('.ready-card');
+      if (!card) return;
+      const sid = card.dataset.sid;
+      const raw = input.value.trim();
+      const val = raw === '' ? null : Math.max(1, Math.min(100, Math.round(Number(raw))));
+      const row = computeReadiness().find((x) => x.id === sid);
+      if (!row) return;
+      const bar = card.querySelector('.ready-bar');
+      if (bar) {
+        let mk = bar.querySelector('.ready-goal-mark');
+        if (val != null && Number.isFinite(val)) {
+          if (!mk) { mk = document.createElement('i'); mk.className = 'ready-goal-mark'; bar.appendChild(mk); }
+          mk.style.left = `${val}%`;
+          mk.title = `Goal: ${val}%`;
+        } else if (mk) mk.remove();
+      }
+      const stEl = card.querySelector('[data-status]');
+      if (stEl) {
+        const st = statusForRow(row, Number.isFinite(val) ? val : null);
+        stEl.className = `ready-foot ${st.cls}`;
+        stEl.textContent = st.text;
+      }
+    };
+    const commitGoal = (input) => {
+      const card = input.closest('.ready-card');
+      if (!card) return;
+      const sid = card.dataset.sid;
+      const raw = input.value.trim();
+      if (raw === '') { saveGoal(sid, null); updateReadyInsight(computeReadiness()); return; }
+      const n = Math.round(Number(raw));
+      if (!Number.isFinite(n) || n < 1 || n > 100) {
+        const clamped = Number.isFinite(n) ? Math.max(1, Math.min(100, n)) : '';
+        input.value = clamped;
+        if (clamped !== '') saveGoal(sid, clamped);
+      } else {
+        input.value = n;
+        saveGoal(sid, n);
+      }
+      previewGoal(input);
+      updateReadyInsight(computeReadiness());
+    };
+    readyGridEl.addEventListener('input', (e) => { if (e.target.classList.contains('ready-goal-in')) previewGoal(e.target); });
+    readyGridEl.addEventListener('change', (e) => { if (e.target.classList.contains('ready-goal-in')) commitGoal(e.target); });
+    readyGridEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.classList.contains('ready-goal-in')) e.target.blur(); });
+    readyGridEl.addEventListener('focusout', (e) => {
+      if (!e.target.classList.contains('ready-goal-in')) return;
+      setTimeout(() => {
+        if (readyDirty && !readyGridEl.contains(document.activeElement)) renderReadiness(true);
+      }, 0);
+    });
   }
 
   $('btnVerifySettings').addEventListener('click', () => root.Account && root.Account.openSettings());
@@ -583,7 +918,11 @@
         return true;
       })
       .map(([code, v]) => Object.assign({ code }, v))
-      .filter((x) => !subFilter || x.sub === subFilter)
+      .filter((x) => {
+        if (!subFilter) return true;
+        if (subFilter === '__mine__') return new Set(readMySubjects()).has(x.sub);
+        return x.sub === subFilter;
+      })
       .sort((a, b) => (b.at || 0) - (a.at || 0));
 
     if (stale.length) removeFromLobby(stale).catch(() => {});

@@ -23,7 +23,8 @@
   const K = {
     saved: 'icse:saved', hist: 'icse:exam:history', prog: 'icse:progress', page: 'icse:page:', duels: 'icse:duels:mine',
     theme: 'icse:theme', sort: 'icse:sort', view: 'icse:view', beep: 'icse:exam:beep',
-    life: 'icse:lb:life', nick: 'icse:nick', hint: 'icse:acct', uid: 'icse:acct:uid', queue: 'icse:acct:queue'
+    life: 'icse:lb:life', nick: 'icse:nick', subjects: 'icse:subjects', goals: 'icse:goals',
+    hint: 'icse:acct', uid: 'icse:acct:uid', queue: 'icse:acct:queue'
   };
   const LS = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -67,6 +68,20 @@
     const b = LS.get(K.beep); if (b === '0' || b === '1') prefs.beep = b === '1';
     const lf = jget(K.life, null); if (isObj(lf)) prefs.life = lf;
     const nk = LS.get(K.nick); if (typeof nk === 'string' && /^[A-Za-z0-9_-]{3,20}$/.test(nk)) prefs.nick = nk;
+    const subs = jget(K.subjects, null);
+    if (Array.isArray(subs)) {
+      const cleanSubs = [...new Set(subs.filter((x) => typeof x === 'string' && okKey(x)))].sort();
+      if (cleanSubs.length) prefs.subjects = cleanSubs;
+    }
+    const gl = jget(K.goals, null);
+    if (isObj(gl)) {
+      const cleanGoals = {};
+      Object.entries(gl).forEach(([k, v]) => {
+        const n = Math.round(Number(v));
+        if (okKey(k) && Number.isFinite(n) && n >= 1 && n <= 100) cleanGoals[k] = n;
+      });
+      if (Object.keys(cleanGoals).length) prefs.goals = cleanGoals;
+    }
     const duels = {};
     (jget(K.duels, []) || []).forEach((d) => { if (d && okKey(d.code) && d.rid) duels[d.code] = d; });
     return { saved, history, progress, prefs, duels };
@@ -101,6 +116,25 @@
     if (isObj(tp.life) && lifeRank(tp.life) > lifeRank(cp.life)) jset(K.life, tp.life);
     if (typeof tp.beep === 'boolean' && tp.beep !== cp.beep) LS.set(K.beep, tp.beep ? '1' : '0');
     if (typeof tp.nick === 'string' && /^[A-Za-z0-9_-]{3,20}$/.test(tp.nick) && tp.nick !== cp.nick) { LS.set(K.nick, tp.nick); emit('account:data', { nick: tp.nick }); }
+    const normSubs = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string' && okKey(x)))].sort() : []);
+    const remSubs = normSubs(tp.subjects), curSubs = normSubs(cp.subjects);
+    if (!eq(remSubs, curSubs)) {
+      remSubs.length ? jset(K.subjects, remSubs) : LS.del(K.subjects);
+      emit('account:data', { subjects: remSubs });
+    }
+    const normGoals = (v) => {
+      const o = {};
+      if (isObj(v)) Object.entries(v).forEach(([k, val]) => {
+        const n = Math.round(Number(val));
+        if (okKey(k) && Number.isFinite(n) && n >= 1 && n <= 100) o[k] = n;
+      });
+      return o;
+    };
+    const remGoals = normGoals(tp.goals), curGoals = normGoals(cp.goals);
+    if (!eq(remGoals, curGoals)) {
+      Object.keys(remGoals).length ? jset(K.goals, remGoals) : LS.del(K.goals);
+      emit('account:data', { goals: remGoals });
+    }
     if (!eq(cur.duels || {}, target.duels || {})) {
       const list = Object.values(target.duels || {}).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 50);
       jset(K.duels, list);
@@ -346,7 +380,7 @@
   }
 
   function wipeLocal() {
-    [K.saved, K.hist, K.prog, K.duels, K.life, K.nick, K.hint, K.uid, K.queue].forEach(LS.del);
+    [K.saved, K.hist, K.prog, K.duels, K.life, K.nick, K.subjects, K.goals, K.hint, K.uid, K.queue].forEach(LS.del);
     try {
       const gone = [];
       for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); if (key && key.indexOf(K.page) === 0) gone.push(key); }
@@ -1241,6 +1275,40 @@
       emit('account:data', { nick: n });
       scheduleLbAutoSync(200);
       return true;
+    },
+    subjects: () => {
+      const s = jget(K.subjects, []);
+      return Array.isArray(s) ? [...new Set(s.filter((x) => typeof x === 'string' && okKey(x)))].sort() : [];
+    },
+    setSubjects: (list) => {
+      const clean = Array.isArray(list) ? [...new Set(list.filter((x) => typeof x === 'string' && okKey(x)))].sort() : [];
+      clean.length ? jset(K.subjects, clean) : LS.del(K.subjects);
+      emit('icse:pref', { key: 'subjects', value: clean });
+      emit('account:data', { subjects: clean });
+      return clean;
+    },
+    goals: () => {
+      const g = objOf(jget(K.goals, {}));
+      const out = {};
+      Object.entries(g).forEach(([k, v]) => {
+        const n = Math.round(Number(v));
+        if (okKey(k) && Number.isFinite(n) && n >= 1 && n <= 100) out[k] = n;
+      });
+      return out;
+    },
+    setGoal: (subjectId, pct) => {
+      if (!okKey(subjectId)) return null;
+      const g = objOf(jget(K.goals, {}));
+      if (pct == null || String(pct).trim() === '') delete g[subjectId];
+      else {
+        const n = Math.round(Number(pct));
+        if (!Number.isFinite(n) || n < 1 || n > 100) return null;
+        g[subjectId] = n;
+      }
+      Object.keys(g).length ? jset(K.goals, g) : LS.del(K.goals);
+      emit('icse:pref', { key: 'goals', value: g });
+      emit('account:data', { goals: g });
+      return g;
     },
     syncLeaderboards,
     getToken: async () => {

@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/css/style.css">
-  <link rel="stylesheet" href="/assets/css/acc.css?v=4">
+  <link rel="stylesheet" href="/assets/css/acc.css?v=5">
 </head>
 <body>
 <div class="ambient" aria-hidden="true"><i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i></div>
@@ -139,6 +139,42 @@
             <span class="kpi-lbl">Saved Papers</span>
             <strong class="kpi-val" id="kpiSaved">0</strong>
             <span class="kpi-hint">Bookmarked for later</span>
+          </div>
+        </div>
+
+        <!-- My Subjects Selector -->
+        <div class="acc-card glass" id="mySubjectsCard">
+          <div class="acc-card-h">
+            <div>
+              <h3>My Subjects</h3>
+              <p class="acc-muted" id="mySubjectsSub">Pick the subjects you are taking to personalise your readiness grid, homepage exam countdown, and duel lobby filter. Leave none selected to show all.</p>
+            </div>
+            <div class="acc-subj-acts">
+              <span class="acc-subj-count" id="mySubjectsCount">All shown</span>
+              <button class="acc-link-btn" id="btnSubjAll" type="button">Select all</button>
+              <button class="acc-link-btn" id="btnSubjClear" type="button">Clear</button>
+            </div>
+          </div>
+          <div class="acc-subj-pills" id="mySubjectsList" role="group" aria-label="Select your subjects">
+            <p class="acc-empty">Loading subjects…</p>
+          </div>
+        </div>
+
+        <!-- Target Scores & Subject Readiness Grid -->
+        <div class="acc-card glass" id="readinessCard">
+          <div class="acc-card-h">
+            <div>
+              <h3>Target Scores &amp; Subject Readiness</h3>
+              <p class="acc-muted" id="readyInsight" aria-live="polite">Set target % goals and finish timed exams to track your readiness per subject.</p>
+            </div>
+            <div class="acc-seg acc-ready-sort" role="group" aria-label="Sort subject readiness" id="readySortSeg">
+              <button class="seg-btn on" data-rsort="priority" type="button">Priority</button>
+              <button class="seg-btn" data-rsort="exam" type="button">Exam date</button>
+              <button class="seg-btn" data-rsort="score" type="button">Lowest %</button>
+            </div>
+          </div>
+          <div class="acc-ready-grid" id="readyGrid">
+            <p class="acc-empty">Loading subject readiness…</p>
           </div>
         </div>
 
@@ -313,7 +349,7 @@
 <script defer src="/assets/js/theme.js"></script>
 <script defer src="/assets/js/nav.js"></script>
 <script defer src="/assets/js/firebase-config.js"></script>
-<script defer src="/assets/js/account.js?v=5"></script>
-<script defer src="/assets/js/acc.js?v=4"></script>
+<script defer src="/assets/js/account.js?v=6"></script>
+<script defer src="/assets/js/acc.js?v=5"></script>
 </body>
 </html>
