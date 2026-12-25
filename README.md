@@ -382,14 +382,27 @@ for (const r of list) {
 | `maxPdfMB`, `idleMinutes` | Upload size limit, and auto sign-out time. |
 | `commitPrefix` | Marks commits made by the admin (Undo relies on it). |
 
-### `data/exams.json` (countdown)
+### `data/exams.json` (countdown & collapsible datesheet)
 
 ```json
-{ "title": "ICSE Class X Board Exams 2027", "label": "Exams begin on",
-  "date": "2027-02-16", "time": "11:00", "timezone": "+05:30" }
+{
+  "title": "ICSE Class X Board Exams 2027",
+  "label": "Exams begin on",
+  "date": "2027-02-15",
+  "time": "10:00",
+  "timezone": "+05:30",
+  "rules": {
+    "readingMinutes": 15,
+    "slots": [{ "start": "10:15", "reading": "10:00", "seatBy": "09:45" }]
+  },
+  "papers": [
+    { "date": "2027-02-15", "time": "10:15", "reading": "10:00", "seatBy": "09:45",
+      "duration": "2 hrs.", "subject": "English Language", "detail": "ENGLISH Paper 1", "show": true }
+  ]
+}
 ```
 
-The countdown reads the **server's** clock from the response headers, then ticks with a monotonic timer, so a wrong date or time on the visitor's device does not change it. It hides itself once the exam has started.
+The countdown reads the **server's** clock from the response headers, then ticks with a monotonic timer, so a wrong date or time on the visitor's device does not change it. Entries in `papers` with `"show": true` render as standalone floating countdown cards in datesheet order inside a fade-masked scroll-snap stack; scrolling or tapping reveals previous and upcoming exams, and the stack automatically scrolls to the next upcoming paper on load. Long elective cards support a collapsible `groups` list shown in a panel below the stack.
 
 ---
 

@@ -3,5 +3,308 @@
   "label": "Exams begin on",
   "date": "2027-02-15",
   "time": "10:00",
-  "timezone": "+05:30"
+  "timezone": "+05:30",
+  "rules": {
+    "readingMinutes": 15,
+    "slots": [
+      {
+        "start": "10:15",
+        "reading": "10:00",
+        "seatBy": "09:45"
+      },
+      {
+        "start": "09:00",
+        "reading": "08:45",
+        "seatBy": "08:30"
+      }
+    ]
+  },
+  "papers": [
+    {
+      "date": "2027-02-15",
+      "time": "10:15",
+      "reading": "10:00",
+      "seatBy": "09:45",
+      "duration": "2 hrs.",
+      "subject": "English Language",
+      "detail": "ENGLISH Paper 1",
+      "show": true,
+      "siteSubjects": ["englishlang"]
+    },
+    {
+      "date": "2027-02-16",
+      "time": "09:00",
+      "reading": "08:45",
+      "seatBy": "08:30",
+      "duration": "3 hrs.",
+      "subject": "Art Paper 4",
+      "detail": "Applied Art",
+      "show": false
+    },
+    {
+      "date": "2027-02-18",
+      "time": "10:15",
+      "reading": "10:00",
+      "seatBy": "09:45",
+      "duration": "2 hrs.",
+      "subject": "Literature in English",
+      "detail": "ENGLISH Paper 2",
+      "show": true,
+      "siteSubjects": ["englishlit"]
+    },
+    {
+      "date": "2027-02-22",
+      "time": "10:15",
+      "reading": "10:00",
+      "seatBy": "09:45",
+      "duration": "3 hrs.",
+      "subject": "Mathematics",
+      "detail": "",
+      "show": true,
+      "siteSubjects": ["maths"]
+    },
+    {
+      "date": "2027-02-23",
+      "time": "09:00",
+      "reading": "08:45",
+      "seatBy": "08:30",
+      "duration": "3 hrs.",
+      "subject": "Art Paper 1",
+      "detail": "Still Life",
+      "show": false
+    },
+    {
+      "date": "2027-02-24",
+      "time": "10:15",
+      "reading": "10:00",
+      "seatBy": "09:45",
+      "duration": "2 hrs.",
+      "subject": "Group III – Elective (Section B)",
+      "detail": "8 subjects",
+      "show": true,
+      "siteSubjects": ["robotics-ai"],
+      "groups": [
+        {
+          "label": "2 hrs.",
+          "items": [
+            "Robotics & Artificial Intelligence",
+            "Assistant Beauty Therapist",
+            "Assistant Hairstylist",
+            "Basic Data Entry Operator",
+            "Dietetic Aide",
+            "Cashier",
+            "Early Years Physical Activity Facilitator",
+            "Auto Service Technician"
+          ]
+        }
+      ]
+    },
+    {
+      "date": "2027-02-26",
+      "time": "10:15",
+      "reading": "10:00",
+      "seatBy": "09:45",
+      "duration": "2 hrs.",
+      "subject": "History & Civics",
+      "detail": "H.C.G. Paper 1",
+      "show": true,
+      "siteSubjects": ["history"]
+    },
+    {
+      "date": "2027-03-01",
+      "time": "10:15",
+      "reading": "10:00",
+      "seatBy": "09:45",
+      "duration": "2 hrs.",
+      "subject": "Geography",
+      "detail": "H.C.G. Paper 2",
+      "show": true,
+      "siteSubjects": ["geography"]
+    },
+    {
+      "date": "2027-03-02",
+      "time": "09:00",
+      "reading": "08:45",
+      "seatBy": "08:30",
+      "duration": "3 hrs.",
+      "subject": "Art Paper 2",
+      "detail": "Nature Drawing/ Painting",
+      "show": false
+    },
+    {
+      "date": "2027-03-04",
+      "time": "10:15",
+      "reading": "10:00",
+      "seatBy": "09:45",
+      "duration": "3 hrs.",
+      "subject": "Hindi",
+      "detail": "",
+      "show": true,
+      "siteSubjects": ["hindi"]
+    },
+    {
+      "date": "2027-03-08",
+      "time": "10:15",
+      "reading": "10:00",
+      "seatBy": "09:45",
+      "duration": "2 hrs.",
+      "subject": "Physics",
+      "detail": "SCIENCE Paper 1",
+      "show": true,
+      "siteSubjects": ["physics"]
+    },
+    {
+      "date": "2027-03-12",
+      "time": "10:15",
+      "reading": "10:00",
+      "seatBy": "09:45",
+      "duration": "2 hrs.",
+      "subject": "Chemistry",
+      "detail": "SCIENCE Paper 2",
+      "show": true,
+      "siteSubjects": ["chemistry"]
+    },
+    {
+      "date": "2027-03-15",
+      "time": "10:15",
+      "reading": "10:00",
+      "seatBy": "09:45",
+      "duration": "2 hrs.",
+      "subject": "Biology",
+      "detail": "SCIENCE Paper 3",
+      "show": true,
+      "siteSubjects": ["biology"]
+    },
+    {
+      "date": "2027-03-16",
+      "time": "09:00",
+      "reading": "08:45",
+      "seatBy": "08:30",
+      "duration": "3 hrs.",
+      "subject": "Art Paper 3",
+      "detail": "Original Composition",
+      "show": false
+    },
+    {
+      "date": "2027-03-17",
+      "time": "10:15",
+      "reading": "10:00",
+      "seatBy": "09:45",
+      "duration": "2 hrs. / 3 hrs.",
+      "subject": "Group III – Elective (Section A)",
+      "detail": "19 subjects + Tech Drawing",
+      "show": true,
+      "siteSubjects": ["computer", "economics", "physical-education"],
+      "groups": [
+        {
+          "label": "2 hrs.",
+          "items": [
+            "Carnatic Music",
+            "Commercial Applications",
+            "Computer Applications",
+            "Cookery",
+            "Drama",
+            "Economic Applications",
+            "Environmental Applications",
+            "Fashion Designing",
+            "French",
+            "German",
+            "Hindustani Music",
+            "Home Science",
+            "Hospitality Management",
+            "Indian Dance",
+            "Mass Media & Communication",
+            "Physical Education",
+            "Spanish",
+            "Western Music",
+            "Yoga"
+          ]
+        },
+        {
+          "label": "3 hrs.",
+          "items": [
+            "Technical Drawing Applications"
+          ]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-19",
+      "time": "10:15",
+      "reading": "10:00",
+      "seatBy": "09:45",
+      "duration": "3 hrs.",
+      "subject": "Second / Regional & Foreign Languages",
+      "detail": "30 languages",
+      "show": false,
+      "groups": [
+        {
+          "label": "3 hrs.",
+          "items": [
+            "Ao-Naga",
+            "Assamese",
+            "Bengali",
+            "Bhasha Indonesia",
+            "Dzongkha",
+            "Garo",
+            "Gujarati",
+            "Kannada",
+            "Khasi",
+            "Lepcha",
+            "Mizo",
+            "Malayalam",
+            "Marathi",
+            "Nepali",
+            "Odia",
+            "Punjabi",
+            "Sanskrit",
+            "Tamil",
+            "Tangkhul",
+            "Telugu",
+            "Urdu",
+            "Arabic",
+            "Chinese",
+            "French",
+            "German",
+            "Modern Armenian",
+            "Portuguese",
+            "Spanish",
+            "Thai",
+            "Tibetan"
+          ]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-25",
+      "time": "10:15",
+      "reading": "10:00",
+      "seatBy": "09:45",
+      "duration": "2 hrs.",
+      "subject": "Environmental Science",
+      "detail": "Group II Elective",
+      "show": false
+    },
+    {
+      "date": "2027-03-29",
+      "time": "10:15",
+      "reading": "10:00",
+      "seatBy": "09:45",
+      "duration": "2 hrs.",
+      "subject": "Commercial Studies",
+      "detail": "Group II Elective",
+      "show": true,
+      "siteSubjects": ["commercialstudies"]
+    },
+    {
+      "date": "2027-03-31",
+      "time": "10:15",
+      "reading": "10:00",
+      "seatBy": "09:45",
+      "duration": "2 hrs.",
+      "subject": "Economics; French, Sanskrit",
+      "detail": "Group II Elective",
+      "show": false
+    }
+  ]
 }

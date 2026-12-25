@@ -1506,10 +1506,10 @@
     shareOpen: () => !el.dlg.hidden || reqDlgOpen() || !!(window.Exam && Exam.dialogOpen())
   };
 
-  /* ---------- exam countdown (edit data/exams.json) ----------
-     The time comes from the web server's clock (the HTTP Date header), not from the
-     visitor's device, so a wrong date or time on their phone or PC does not change it.
-     After that first reading it ticks with a monotonic timer, which also ignores clock changes. */
+  /* ---------- exam countdown stack (edit data/exams.json) ----------
+     Each exam renders as its own standalone glass countdown card inside a masked
+     scroll-snap viewport so the previous card's bottom and next card's top emerge
+     softly from the background. Time comes from the HTTP Date header (server clock). */
   async function loadExams() {
     const box = $('#exams'); if (!box) return;
     try {
@@ -1526,30 +1526,278 @@
       const now = () => serverNow + (performance.now() - t1);
 
       const tz = d.timezone || '+05:30';
-      const time = d.time || '00:00';
-      const target = Date.parse(`${d.date}T${time}:00${tz}`);
-      if (isNaN(target) || target <= now()) return;        // missing or already started: hide the strip
-
-      const [hh, mm] = time.split(':').map(Number);
-      const clock = `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'AM' : 'PM'}`;
-      const [y, m, dd] = String(d.date).split('-').map(Number);
-      const dateText = new Date(y, m - 1, dd).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-      $('#hExams').textContent = d.title || 'Board exams';
-      $('#examNext').innerHTML = `${esc(d.label || 'Starts')} <b>${esc(dateText)}</b>, ${esc(clock)}`;
-
-      const units = $('#examDays');
-      units.innerHTML = ['days', 'hours', 'mins', 'secs'].map((u) => `<div><b data-u="${u}">0</b><span>${u}</span></div>`).join('');
-      const cell = {}; units.querySelectorAll('[data-u]').forEach((n) => { cell[n.dataset.u] = n; });
-      box.hidden = false;
-
+      const fmtClock = (hm) => {
+        const [hh, mm] = String(hm || '00:00').split(':').map(Number);
+        return `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')}\u00a0${hh < 12 ? 'AM' : 'PM'}`;
+      };
+      const utcDay = (ds) => {
+        const [y, m, dd] = String(ds).split('-').map(Number);
+        return Date.UTC(y, m - 1, dd) / 86400000;
+      };
+      const parseDateParts = (ds) => {
+        const [y, m, dd] = String(ds).split('-').map(Number);
+        const dt = new Date(y, m - 1, dd);
+        return {
+          full: dt.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }),
+          fullLong: dt.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+        };
+      };
+      const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
       const pad = (n) => String(n).padStart(2, '0');
+
+      const stackEl = $('#examStack');
+      const subPanelEl = $('#examSubPanel');
+      const metaNoteEl = $('#examMetaNote');
+      if (!stackEl) return;
+
+      const unitsHtml = () => ['days', 'hours', 'mins', 'secs'].map((u) => `<div><b data-u="${u}">0</b><span>${u}</span></div>`).join('');
+      const rawPapers = Array.isArray(d.papers) ? d.papers.filter((p) => p && p.date && p.show !== false) : [];
+
+      // Legacy single-date fallback when data/exams.json has no papers array
+      if (!rawPapers.length) {
+        const time = d.time || '00:00';
+        const target = Date.parse(`${d.date}T${time}:00${tz}`);
+        if (isNaN(target) || target <= now()) return;
+        const clock = fmtClock(time);
+        const dateText = parseDateParts(d.date).fullLong;
+        stackEl.classList.add('is-single');
+        stackEl.innerHTML = `<article class="exam-card glass is-center">` +
+          `<div class="exam-main">` +
+          `<svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>` +
+          `<div><p class="exam-title">${esc(d.title || 'Board exams')}</p>` +
+          `<p class="exam-next">${esc(d.label || 'Starts')} <b>${esc(dateText)}</b>, ${esc(clock)}</p></div>` +
+          `<div class="exam-days" aria-hidden="true">${unitsHtml()}</div>` +
+          `</div></article>`;
+        const cell = {}; stackEl.querySelectorAll('[data-u]').forEach((n) => { cell[n.dataset.u] = n; });
+        box.hidden = false;
+        const tick = () => {
+          const left = Math.max(0, Math.floor((target - now()) / 1000));
+          if (left === 0) { box.hidden = true; clearInterval(timer); return; }
+          cell.days.textContent = Math.floor(left / 86400);
+          cell.hours.textContent = pad(Math.floor(left % 86400 / 3600));
+          cell.mins.textContent = pad(Math.floor(left % 3600 / 60));
+          cell.secs.textContent = pad(left % 60);
+        };
+        const timer = setInterval(tick, 1000);
+        tick();
+        return;
+      }
+
+      const papers = rawPapers
+        .map((p) => {
+          const writeTime = p.time || '10:15';
+          const readTime = p.reading || writeTime;
+          const parts = parseDateParts(p.date);
+          return Object.assign({}, p, {
+            parts,
+            writeClock: fmtClock(writeTime),
+            readClock: fmtClock(readTime),
+            seatClock: p.seatBy ? fmtClock(p.seatBy) : '',
+            startMs: Date.parse(`${p.date}T${writeTime}:00${tz}`),
+            readMs: Date.parse(`${p.date}T${readTime}:00${tz}`),
+            dayKey: utcDay(p.date)
+          });
+        })
+        .filter((p) => !isNaN(p.startMs))
+        .sort((a, b) => a.startMs - b.startMs)
+        .map((p, i, arr) => Object.assign(p, {
+          idx: i,
+          gap: i > 0 ? Math.max(0, Math.round(p.dayKey - arr[i - 1].dayKey) - 1) : -1
+        }));
+
+      if (!papers.length) return;
+
+      const total = papers.length;
+      const rm = d.rules && d.rules.readingMinutes ? d.rules.readingMinutes : 15;
+      const gapText = (g) => (g < 0 ? 'First exam' : g === 0 ? 'Next day' : `${g}d gap`);
+      const nextIndex = (t) => papers.findIndex((p) => p.startMs > t);
+
+      // Render each exam as a standalone countdown card matching the original glass banner
+      stackEl.innerHTML = papers.map((p, i) => {
+        const hasGroups = Array.isArray(p.groups) && p.groups.length > 0;
+        const subBtn = hasGroups
+          ? `<button type="button" class="exam-sub-btn" data-sub="${i}" aria-expanded="false" aria-controls="examSubPanel"><span>${esc(p.detail || 'Subjects')}</span><svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></button>`
+          : '';
+        const dur = p.duration ? `<span class="exam-dur">· ${esc(p.duration)}</span>` : '';
+        return `<article class="exam-card glass" data-idx="${i}" aria-label="${esc(p.subject)} on ${esc(p.parts.full)}, ${esc(p.writeClock)}">` +
+          `<div class="exam-main">` +
+          `<svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>` +
+          `<div class="exam-copy">` +
+          `<p class="exam-title" data-eyebrow></p>` +
+          `<p class="exam-next"><b>${esc(p.subject)}</b> · ${esc(p.parts.full)}, ${esc(p.writeClock)}${dur}${subBtn}</p>` +
+          `</div>` +
+          `<div class="exam-days" data-days aria-hidden="true">${unitsHtml()}</div>` +
+          `<span class="exam-done" data-done hidden>Completed</span>` +
+          `</div></article>`;
+      }).join('');
+
+      const cards = [...stackEl.querySelectorAll('.exam-card')];
+      const meta = cards.map((card) => {
+        const cell = {};
+        card.querySelectorAll('[data-u]').forEach((n) => { cell[n.dataset.u] = n; });
+        return {
+          card,
+          eyebrow: card.querySelector('[data-eyebrow]'),
+          daysEl: card.querySelector('[data-days]'),
+          doneEl: card.querySelector('[data-done]'),
+          subBtn: card.querySelector('.exam-sub-btn'),
+          cell
+        };
+      });
+
+      let centerIdx = -1;
+      let openSubIdx = -1;
+      let activeIdx = -2;
+
+      const closeSubPanel = () => {
+        if (openSubIdx >= 0 && meta[openSubIdx] && meta[openSubIdx].subBtn) {
+          meta[openSubIdx].subBtn.setAttribute('aria-expanded', 'false');
+        }
+        openSubIdx = -1;
+        if (subPanelEl) { subPanelEl.hidden = true; subPanelEl.textContent = ''; }
+      };
+
+      const openSubPanel = (idx) => {
+        const p = papers[idx];
+        if (!subPanelEl || !p || !Array.isArray(p.groups) || !p.groups.length) return;
+        if (openSubIdx === idx) { closeSubPanel(); return; }
+        closeSubPanel();
+        openSubIdx = idx;
+        if (meta[idx] && meta[idx].subBtn) meta[idx].subBtn.setAttribute('aria-expanded', 'true');
+        subPanelEl.innerHTML = `<div class="exam-sub-head">` +
+          `<strong>${esc(p.subject)} · ${esc(p.parts.full)}</strong>` +
+          `<button type="button" class="ib exam-sub-close" aria-label="Close subjects list"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>` +
+          `</div>` +
+          p.groups.map((g) => `<div class="exam-sg"><span class="exam-sg-lbl">${esc(g.label)}</span>` +
+            `<div class="exam-sg-items">${g.items.map((name) => `<span>${esc(name)}</span>`).join('')}</div></div>`).join('');
+        subPanelEl.hidden = false;
+        const closeBtn = subPanelEl.querySelector('.exam-sub-close');
+        if (closeBtn) closeBtn.addEventListener('click', closeSubPanel);
+      };
+
+      const updateMetaNote = (idx) => {
+        if (!metaNoteEl) return;
+        const p = papers[idx];
+        if (!p) { metaNoteEl.hidden = true; return; }
+        metaNoteEl.textContent = `+${rm}\u00a0min reading (${p.readClock})` +
+          (p.seatClock ? ` · Seated by ${p.seatClock}` : '') +
+          ' · Scroll for more dates';
+        metaNoteEl.hidden = false;
+      };
+
+      const scrollToCard = (idx, smooth) => {
+        const m = meta[idx];
+        if (!m) return;
+        const targetTop = m.card.offsetTop - (stackEl.clientHeight - m.card.offsetHeight) / 2;
+        stackEl.scrollTo({ top: Math.max(0, targetTop), behavior: smooth && !reducedMotion() ? 'smooth' : 'auto' });
+      };
+
+      let scrollRaf = 0;
+      const syncCenter = () => {
+        scrollRaf = 0;
+        const mid = stackEl.scrollTop + stackEl.clientHeight / 2;
+        let best = 0, bestDist = Infinity;
+        meta.forEach((m, i) => {
+          const dist = Math.abs((m.card.offsetTop + m.card.offsetHeight / 2) - mid);
+          if (dist < bestDist) { bestDist = dist; best = i; }
+        });
+        if (best === centerIdx) return;
+        centerIdx = best;
+        meta.forEach((m, i) => { m.card.classList.toggle('is-center', i === best); });
+        if (openSubIdx >= 0 && openSubIdx !== best) closeSubPanel();
+        updateMetaNote(best);
+      };
+
+      stackEl.addEventListener('scroll', () => {
+        if (!scrollRaf) scrollRaf = requestAnimationFrame(syncCenter);
+      }, { passive: true });
+
+      stackEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.exam-sub-btn');
+        if (btn) {
+          const idx = Number(btn.dataset.sub);
+          if (idx !== centerIdx) scrollToCard(idx, true);
+          openSubPanel(idx);
+          return;
+        }
+        const card = e.target.closest('.exam-card');
+        if (!card) return;
+        const idx = Number(card.dataset.idx);
+        if (idx !== centerIdx) scrollToCard(idx, true);
+      });
+
+      stackEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && openSubIdx >= 0) { closeSubPanel(); return; }
+        if (e.key === 'ArrowDown' && centerIdx < total - 1) {
+          e.preventDefault();
+          scrollToCard(centerIdx + 1, true);
+        } else if (e.key === 'ArrowUp' && centerIdx > 0) {
+          e.preventDefault();
+          scrollToCard(centerIdx - 1, true);
+        }
+      });
+
+      addEventListener('resize', () => {
+        if (centerIdx >= 0 && !box.hidden) scrollToCard(centerIdx, false);
+      }, { passive: true });
+
+      const syncActive = (t, scrollNow) => {
+        const idx = nextIndex(t);
+        if (idx === activeIdx) return idx;
+        activeIdx = idx;
+
+        meta.forEach((m, i) => {
+          const p = papers[i];
+          const past = idx < 0 ? true : i < idx;
+          const isNext = i === idx;
+          m.card.classList.toggle('is-past', past);
+          m.card.classList.toggle('is-next', isNext);
+          m.daysEl.hidden = past;
+          m.doneEl.hidden = !past;
+          const tags = [isNext ? 'Next exam' : past ? 'Completed' : 'ICSE 2027'];
+          if (i > 0) tags.push(gapText(p.gap));
+          else tags.push('Exams begin');
+          tags.push(`${i + 1} of ${total}`);
+          m.eyebrow.textContent = tags.join(' · ');
+        });
+
+        if (scrollNow) {
+          const targetIdx = idx >= 0 ? idx : total - 1;
+          requestAnimationFrame(() => {
+            if (targetIdx > 0 && !reducedMotion()) {
+              scrollToCard(targetIdx - 1, false);
+              syncCenter();
+              requestAnimationFrame(() => scrollToCard(targetIdx, true));
+            } else {
+              scrollToCard(targetIdx, false);
+              syncCenter();
+            }
+          });
+        }
+        return idx;
+      };
+
+      const updateCountdowns = (t) => {
+        papers.forEach((p, i) => {
+          if (p.startMs <= t) return;
+          const target = p.readMs > t ? p.readMs : p.startMs;
+          const left = Math.max(0, Math.floor((target - t) / 1000));
+          const c = meta[i].cell;
+          c.days.textContent = Math.floor(left / 86400);
+          c.hours.textContent = pad(Math.floor(left % 86400 / 3600));
+          c.mins.textContent = pad(Math.floor(left % 3600 / 60));
+          c.secs.textContent = pad(left % 60);
+        });
+      };
+
+      box.hidden = false;
+      syncActive(now(), true);
+
       const tick = () => {
-        const left = Math.max(0, Math.floor((target - now()) / 1000));
-        if (left === 0) { box.hidden = true; clearInterval(timer); return; }
-        cell.days.textContent = Math.floor(left / 86400);
-        cell.hours.textContent = pad(Math.floor(left % 86400 / 3600));
-        cell.mins.textContent = pad(Math.floor(left % 3600 / 60));
-        cell.secs.textContent = pad(left % 60);
+        const t = now();
+        const idx = syncActive(t, true);
+        updateCountdowns(t);
+        if (idx < 0) clearInterval(timer);
       };
       const timer = setInterval(tick, 1000);
       tick();
