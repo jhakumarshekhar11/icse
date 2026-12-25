@@ -540,10 +540,15 @@
   /* ---------- nav button + account menu ---------- */
   const navIn = document.querySelector('.nav-in');
   const nav = document.querySelector('.nav');
+  const onAccPage = () => /^\/acc(?:\/|$)/.test(location.pathname);
   let btn = null, menu = null, M = {};
   if (navIn) {
     btn = h('button', { class: 'pill acct-btn', id: 'acctBtn', type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
-    btn.addEventListener('click', () => (signedIn() ? toggleMenu() : openDialog('login')));
+    btn.addEventListener('click', () => {
+      if (!signedIn()) openDialog('login');
+      else if (onAccPage()) toggleMenu();
+      else location.href = '/acc/';
+    });
     navIn.insertBefore(btn, document.getElementById('navToggle'));   // the hamburger (if the page has one) stays last
   }
 
@@ -601,15 +606,25 @@
     btn.textContent = '';
     if (u) {
       btn.classList.add('on');
-      btn.setAttribute('aria-label', 'Account: ' + (u.name || u.email));
-      btn.title = u.email || 'Your account';
+      if (onAccPage()) {
+        btn.setAttribute('aria-haspopup', 'dialog');
+        btn.setAttribute('aria-expanded', menu && !menu.hidden ? 'true' : 'false');
+        btn.setAttribute('aria-label', 'Account menu: ' + (u.name || u.email));
+        btn.title = u.email || 'Your account';
+      } else {
+        btn.removeAttribute('aria-haspopup');
+        btn.removeAttribute('aria-expanded');
+        btn.setAttribute('aria-label', 'Open account dashboard: ' + (u.name || u.email));
+        btn.title = 'Account dashboard — Profile, Leaderboards & Paper Duels';
+      }
       btn.append(avatar(u), h('span', { class: 'lbl' }, first(u.name) || first(u.email.split('@')[0])));
     } else {
       btn.classList.remove('on');
-      btn.setAttribute('aria-label', 'Log in or sign up');
-      btn.title = 'Log in to save your bookmarks, history and settings';
-      btn.innerHTML = ICON.user + '<span class="lbl">Log in</span>';
+      btn.setAttribute('aria-haspopup', 'dialog');
       btn.setAttribute('aria-expanded', 'false');
+      btn.setAttribute('aria-label', 'Log in or sign up');
+      btn.title = 'Log in to open your dashboard, save bookmarks and compete in duels';
+      btn.innerHTML = ICON.user + '<span class="lbl">Log in</span>';
     }
   }
   function buildMenu() {
