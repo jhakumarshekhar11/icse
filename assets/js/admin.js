@@ -27,7 +27,7 @@
 
   const state = {
     user: null, data: { subjects: [], types: [], resources: [] }, live: {}, opens: {}, exams: {}, watching: {}, headMsg: '',
-    sort: { key: 'updated', dir: -1 }, filters: { q: '', subject: '', type: '', year: '', status: '' },
+    sort: { key: 'updated', dir: -1 }, filters: { q: '', subject: '', type: '', year: '', status: '', quick: '' },
     selected: new Set(), tab: 'upload', uploadMode: 'single', last: Date.now(), tax: null, tiers: null, editor: null, urls: []
   };
   const subj = (id) => state.data.subjects.find((s) => s.id === id);
@@ -1542,6 +1542,13 @@
   }
 
   /* ---------- library ---------- */
+  function quickMatch(r, q) {
+    if (q === 'no-timer') return isPaperType(r.type) && !(r.minutes > 0 && r.marks > 0);
+    if (q === 'no-code') { const s = subj(r.subject); return !s || (!s.code && !s.altCode); }
+    if (q === 'zero-opens') return !r.draft && openTotal(r) === 0;
+    if (q === 'draft') return !!r.draft;
+    return true;
+  }
   function filtered() {
     const f = state.filters, tokens = f.q.toLowerCase().split(/\s+/).filter(Boolean);
     const sub = (r) => (subj(r.subject) || {}).name || '';
@@ -1552,6 +1559,7 @@
       if (f.status === 'draft' && !r.draft) return false;
       if (f.status === 'live' && r.draft) return false;
       if (f.status === 'timer' && !isPaperType(r.type)) return false;
+      if (f.quick && !quickMatch(r, f.quick)) return false;
       const hay = [r.title, r.id, sub(r), r.type, r.year, (r.tags || []).join(' ')].join(' ').toLowerCase();
       return tokens.every((t) => hay.includes(t));
     });
@@ -1607,8 +1615,18 @@
   }
 
   const PAGE = 60;
-  const filtersOn = () => { const f = state.filters; return !!(f.q || f.subject || f.type || f.year || f.status); };
-  function clearFilters() { state.filters.q = ''; state.filters.subject = state.filters.type = state.filters.year = state.filters.status = ''; $('#lq').value = ''; renderFilters(); renderLibrary(); }
+  const filtersOn = () => { const f = state.filters; return !!(f.q || f.subject || f.type || f.year || f.status || f.quick); };
+  function clearFilters() { state.filters.q = state.filters.subject = state.filters.type = state.filters.year = state.filters.status = state.filters.quick = ''; $('#lq').value = ''; renderFilters(); renderLibrary(); }
+  function renderQuickChips() {
+    const box = $('#libChips'); if (!box) return;
+    const R = state.data.resources;
+    ['no-timer', 'no-code', 'zero-opens', 'draft'].forEach((k) => {
+      const btn = box.querySelector(`[data-quick="${k}"]`), n = box.querySelector(`[data-qn="${k}"]`);
+      if (n) n.textContent = R.filter((r) => quickMatch(r, k)).length;
+      const on = k === 'draft' ? state.filters.status === 'draft' : state.filters.quick === k;
+      if (btn) btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
   function renderLibrary() {
     const list = filtered();
     // show the first rows only, so a long list stays quick to scroll; a filter or sort change starts over
@@ -1617,7 +1635,15 @@
     const shown = list.slice(0, state.libLimit || PAGE);
     $('#fClear').hidden = !filtersOn();
     $('#libCount').textContent = state.data.resources.length;
-    $$('.th').forEach((b) => b.classList.toggle('on', b.dataset.sort === state.sort.key));
+    renderQuickChips();
+    $$('.th').forEach((b) => {
+      const on = b.dataset.sort === state.sort.key;
+      b.classList.toggle('on', on);
+      if (on) b.setAttribute('data-dir', state.sort.dir < 0 ? 'desc' : 'asc');
+      else b.removeAttribute('data-dir');
+      const th = b.closest('th');
+      if (th) th.setAttribute('aria-sort', on ? (state.sort.dir < 0 ? 'descending' : 'ascending') : 'none');
+    });
     const rows = shown.map((r) => {
       const s = subj(r.subject), sel = state.selected.has(r.id);
       const isNew = r.added && (Date.now() - new Date(r.added + 'T00:00:00')) / 864e5 <= CFG.newDays;
@@ -1763,6 +1789,24 @@
 
   // library events
   $('#fClear').addEventListener('click', clearFilters);
+  if ($('#libChips')) $('#libChips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-quick]'); if (!b) return;
+    const k = b.dataset.quick;
+    if (k === 'draft') { state.filters.status = state.filters.status === 'draft' ? '' : 'draft'; $('#fStatus').value = state.filters.status; }
+    else state.filters.quick = state.filters.quick === k ? '' : k;
+    renderLibrary();
+  });
+  function applyDensity(on) {
+    const w = $('#tblWrap'), b = $('#densityBtn');
+    if (w) w.classList.toggle('compact', on);
+    if (b) { b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.textContent = on ? 'Comfortable view' : 'Compact view'; }
+  }
+  try { applyDensity(localStorage.getItem('icse:adm:compact') === '1'); } catch { /* ignore */ }
+  if ($('#densityBtn')) $('#densityBtn').addEventListener('click', () => {
+    const on = !($('#tblWrap') && $('#tblWrap').classList.contains('compact'));
+    applyDensity(on);
+    try { localStorage.setItem('icse:adm:compact', on ? '1' : '0'); } catch { /* ignore */ }
+  });
   $('#rows').addEventListener('click', (e) => {
     if (e.target.closest('[data-more]')) { state.libLimit = (state.libLimit || PAGE) + PAGE; renderLibrary(); }
     else if (e.target.closest('[data-all]')) { state.libLimit = 1e9; renderLibrary(); }
@@ -1797,6 +1841,94 @@
   $('#bulkClear').addEventListener('click', () => { state.selected.clear(); renderLibrary(); });
 
   /* ---------- subjects and types ---------- */
+  // WCAG contrast helpers for live subject accent preview chips
+  function hexLum(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+    if (!m) return 0.5;
+    const n = parseInt(m[1], 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+      const s = v / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  function contrastRatio(a, b) {
+    const l1 = hexLum(a), l2 = hexLum(b);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  }
+  function swatchMeta(hex, label) {
+    const d = contrastRatio(hex, '#141414'), l = contrastRatio(hex, '#f5f5f7');
+    const lowD = d < 3, lowL = l < 3;
+    return {
+      text: (label || 'Aa').slice(0, 4).toUpperCase(),
+      low: lowD || lowL,
+      lowD, lowL,
+      title: `Contrast preview · Dark: ${d.toFixed(1)}:1${lowD ? ' (low)' : ''} · Light: ${l.toFixed(1)}:1${lowL ? ' (low)' : ''}`
+    };
+  }
+  function swatchChipHtml(hex, label) {
+    const m = swatchMeta(hex, label);
+    return `<span class="swatch-prev${m.low ? ' low' : ''}${m.lowD ? ' low-d' : ''}${m.lowL ? ' low-l' : ''}" style="--accent:${esc(hex)}" title="${esc(m.title)}" aria-label="${esc(m.title)}"><i class="dot"></i><span class="sp-tx">${esc(m.text)}</span>${m.low ? '<em class="sp-warn" aria-hidden="true">!</em>' : ''}</span>`;
+  }
+  function updateSwatchChip(row, hex, label) {
+    const chip = row && row.querySelector('.swatch-prev'); if (!chip) return;
+    const m = swatchMeta(hex, label);
+    chip.style.setProperty('--accent', hex);
+    chip.className = `swatch-prev${m.low ? ' low' : ''}${m.lowD ? ' low-d' : ''}${m.lowL ? ' low-l' : ''}`;
+    chip.title = m.title; chip.setAttribute('aria-label', m.title);
+    const tx = chip.querySelector('.sp-tx'); if (tx) tx.textContent = m.text;
+    let w = chip.querySelector('.sp-warn');
+    if (m.low && !w) { w = document.createElement('em'); w.className = 'sp-warn'; w.setAttribute('aria-hidden', 'true'); w.textContent = '!'; chip.appendChild(w); }
+    else if (!m.low && w) w.remove();
+  }
+  function enableDragReorder(listSel, getArr, onReorder) {
+    const list = $(listSel); if (!list) return;
+    let fromIdx = -1, overRow = null;
+    const clear = () => {
+      list.querySelectorAll('.dragging,.drop-before,.drop-after').forEach((el) => el.classList.remove('dragging', 'drop-before', 'drop-after'));
+      fromIdx = -1; overRow = null;
+    };
+    list.addEventListener('dragstart', (e) => {
+      const h = e.target.closest('.drag-h');
+      const row = h && h.closest('.trow:not(.head)');
+      if (!row) { e.preventDefault(); return; }
+      fromIdx = Number(row.dataset.i);
+      row.classList.add('dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        try { e.dataTransfer.setData('text/plain', String(fromIdx)); } catch { /* ignore */ }
+      }
+    });
+    list.addEventListener('dragover', (e) => {
+      if (fromIdx < 0) return;
+      const row = e.target.closest('.trow:not(.head)');
+      if (!row || !list.contains(row)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      const rect = row.getBoundingClientRect();
+      const before = e.clientY < rect.top + rect.height / 2;
+      if (overRow && overRow !== row) overRow.classList.remove('drop-before', 'drop-after');
+      overRow = row;
+      row.classList.toggle('drop-before', before);
+      row.classList.toggle('drop-after', !before);
+    });
+    list.addEventListener('drop', (e) => {
+      if (fromIdx < 0) return;
+      const row = e.target.closest('.trow:not(.head)');
+      if (!row || !list.contains(row)) return clear();
+      e.preventDefault();
+      const toRaw = Number(row.dataset.i), before = row.classList.contains('drop-before');
+      const arr = getArr(); if (!arr) return clear();
+      let dest = before ? toRaw : toRaw + 1;
+      if (dest > fromIdx) dest--;
+      if (dest !== fromIdx && dest >= 0 && dest < arr.length) {
+        const [item] = arr.splice(fromIdx, 1);
+        arr.splice(dest, 0, item);
+        clear();
+        onReorder();
+      } else clear();
+    });
+    list.addEventListener('dragend', clear);
+  }
+
   function resetTax() {
     state.tax = {
       subjects: state.data.subjects.map((s) => ({ id: s.id, name: s.name, accent: s.accent, code: s.code || '', altCode: s.altCode || '', isNew: false })),
@@ -1807,41 +1939,55 @@
     };
     renderTax();
   }
-  const taxActs = (i, total, n, label, delAttrs, name) => `<span class="acts">
-        <button class="ib mv" type="button" data-k="up" aria-label="Move ${esc(label)} up" title="Move up" ${i === 0 ? 'disabled' : ''}>${icon('up')}</button>
-        <button class="ib mv" type="button" data-k="down" aria-label="Move ${esc(label)} down" title="Move down" ${i === total - 1 ? 'disabled' : ''}>${icon('down')}</button>
-        ${n ? `<button class="btn sm" type="button" data-k="move" title="Move these resources to another one, then remove this">Move ${n}\u2026</button>` : ''}
-        <button class="ib del" type="button" data-k="del" ${delAttrs} aria-label="Remove ${esc(name)}">${icon('trash')}</button></span>`;
+  const dragHandle = (label) => `<span class="drag-h" draggable="true" title="Drag to reorder ${esc(label)}" aria-hidden="true">${icon('grip')}</span>`;
+  const taxActs = (i, total, n, label, delAttrs, name, kind) => `<span class="acts">
+        <span class="mv-grp">
+          <button class="ib mv" type="button" data-k="up" aria-label="Move ${esc(label)} up" title="Move up" ${i === 0 ? 'disabled' : ''}>${icon('up')}</button>
+          <button class="ib mv" type="button" data-k="down" aria-label="Move ${esc(label)} down" title="Move down" ${i === total - 1 ? 'disabled' : ''}>${icon('down')}</button>
+        </span>
+        <span class="act-grp">
+          ${n ? `<button class="btn sm reassign" type="button" data-k="move" title="Reassign these resources to another ${kind}, then remove this one">Reassign ${n}</button>` : '<span class="reassign-sp" aria-hidden="true"></span>'}
+          <button class="ib del" type="button" data-k="del" ${delAttrs} aria-label="Remove ${esc(name)}">${icon('trash')}</button>
+        </span></span>`;
+  function syncTaxSaveBar() {
+    const t = state.tax; if (!t) return;
+    $('#taxSave').disabled = !t.dirty; $('#taxReset').disabled = !t.dirty;
+    $('#taxHint').textContent = t.dirty ? 'Unsaved changes. Renaming a type updates every resource that uses it.' : 'Subject colours appear on cards, chips and the subject grid.';
+    const bar = $('#taxSaveBar'); if (bar) bar.classList.toggle('is-dirty', !!t.dirty);
+  }
   function renderTax() {
     const t = state.tax; if (!t) return;
     const count = (id) => state.data.resources.filter((r) => r.subject === id).length;
     const tcount = (name) => state.data.resources.filter((r) => r.type === name).length;
-    $('#subjList').innerHTML = (t.subjects.length ? '<div class="trow head" aria-hidden="true"><span></span><span>Subject</span><span>Numeric code</span><span>Alpha code</span><span></span><span></span></div>' : '') + t.subjects.map((s, i) => {
+    $('#subjList').innerHTML = (t.subjects.length ? '<div class="trow head" aria-hidden="true"><span></span><span></span><span>Preview</span><span>Subject</span><span>Numeric code</span><span>Alpha code</span><span>Resources</span><span></span></div>' : '') + t.subjects.map((s, i) => {
       const n = s.isNew ? 0 : count(s.id);
       return `<div class="trow" data-i="${i}">
+        ${dragHandle(s.name || 'subject')}
         <input type="color" value="${esc(s.accent)}" data-k="accent" aria-label="Accent colour for ${esc(s.name)}">
+        ${swatchChipHtml(s.accent, s.altCode || s.name)}
         <label class="fld f-name"><span>Subject</span><input type="text" value="${esc(s.name)}" data-k="name" maxlength="40" aria-label="Subject name"></label>
         <label class="fld f-code"><span>Numeric code</span><input type="text" value="${esc(s.code)}" data-k="code" maxlength="3" placeholder="Code" spellcheck="false" aria-label="Numeric subject code for ${esc(s.name)}"></label>
         <label class="fld f-alt"><span>Alpha code</span><input type="text" value="${esc(s.altCode)}" data-k="altCode" maxlength="4" placeholder="Alt code" spellcheck="false" aria-label="Alphanumeric subject code for ${esc(s.name)}"></label>
         <span class="cnt">${n ? plural(n, 'resource') : 'unused'}</span>
-        ${taxActs(i, t.subjects.length, n, s.name || 'subject', n ? 'disabled title="In use: use Move to put its resources elsewhere first"' : 'title="Remove subject"', s.name)}
+        ${taxActs(i, t.subjects.length, n, s.name || 'subject', n ? 'disabled title="In use: use Reassign to put its resources elsewhere first"' : 'title="Remove subject"', s.name, 'subject')}
       </div>`;
     }).join('') || '<p class="hint">No subjects yet.</p>';
-    $('#typeList').innerHTML = t.types.map((x, i) => {
+    $('#typeList').innerHTML = (t.types.length ? '<div class="trow type head" aria-hidden="true"><span></span><span>Type</span><span>Resources</span><span></span></div>' : '') + t.types.map((x, i) => {
       const n = x.orig ? tcount(x.orig) : 0;
       return `<div class="trow type" data-i="${i}">
+        ${dragHandle(x.name || 'type')}
         <input type="text" value="${esc(x.name)}" data-k="name" maxlength="40" aria-label="Type name">
         <span class="cnt">${n ? plural(n, 'resource') : 'unused'}</span>
-        ${taxActs(i, t.types.length, n, x.name || 'type', n ? 'disabled title="In use: use Move to put its resources elsewhere first"' : 'title="Remove type"', x.name)}
+        ${taxActs(i, t.types.length, n, x.name || 'type', n ? 'disabled title="In use: use Reassign to put its resources elsewhere first"' : 'title="Remove type"', x.name, 'type')}
       </div>`;
     }).join('') || '<p class="hint">No types yet.</p>';
-    $('#taxSave').disabled = !t.dirty; $('#taxReset').disabled = !t.dirty;
-    $('#taxHint').textContent = t.dirty ? 'Unsaved changes. Renaming a type updates every resource that uses it.' : 'Subject colours appear on cards, chips and the subject grid.';
+    syncTaxSaveBar();
   }
-  const dirty = () => { state.tax.dirty = true; $('#taxSave').disabled = false; $('#taxReset').disabled = false; $('#taxHint').textContent = 'Unsaved changes. Renaming a type updates every resource that uses it.'; };
+  const dirty = () => { state.tax.dirty = true; syncTaxSaveBar(); };
   $('#subjList').addEventListener('input', (e) => {
     const row = e.target.closest('.trow'); if (!row) return; const s = state.tax.subjects[row.dataset.i];
     const k = e.target.dataset.k; if (k === 'name' || k === 'accent' || k === 'code' || k === 'altCode') s[k] = e.target.value;
+    if (k === 'accent' || k === 'altCode' || k === 'name') updateSwatchChip(row, s.accent, s.altCode || s.name);
     dirty();
   });
   $('#subjList').addEventListener('click', (e) => {
@@ -1857,6 +2003,8 @@
     if (removed && removed.orig) { state.tax.removedNames.push(removed.name || '(unnamed type)'); state.tax.removedTypes.push(removed.orig); }
     dirty(); renderTax();
   });
+  enableDragReorder('#subjList', () => state.tax && state.tax.subjects, () => { dirty(); renderTax(); });
+  enableDragReorder('#typeList', () => state.tax && state.tax.types, () => { dirty(); renderTax(); });
   function taxRowActions(listSel, key, kind) {
     $(listSel).addEventListener('click', (e) => {
       const b = e.target.closest('[data-k="up"],[data-k="down"],[data-k="move"]'); if (!b || b.disabled) return;
@@ -1874,14 +2022,14 @@
     const n = state.data.resources.filter((r) => (isS ? r.subject === from : r.type === from)).length;
     const targets = isS ? state.data.subjects.filter((s) => s.id !== from).map((s) => [s.id, s.name]) : state.data.types.filter((x) => x !== from).map((x) => [x, x]);
     if (!targets.length) return toast('There is nowhere to move them. Add another first.', { error: true });
-    const m = modal(`<h3>Move ${plural(n, 'resource')} out of \u201c${esc(label)}\u201d</h3><p>They are changed on the site right away. After that you can remove \u201c${esc(label)}\u201d.</p>
-      <div class="field"><label>Move to</label><select data-to>${targets.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select></div>
-      <div class="row-acts"><button class="btn" data-no type="button">Cancel</button><button class="btn btn-primary" data-yes type="button">Move ${n}</button></div>`, { cls: 'mid' });
+    const m = modal(`<h3>Reassign ${plural(n, 'resource')} from \u201c${esc(label)}\u201d</h3><p>They are changed on the site right away. After that you can remove \u201c${esc(label)}\u201d.</p>
+      <div class="field"><label>Reassign to</label><select data-to>${targets.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select></div>
+      <div class="row-acts"><button class="btn" data-no type="button">Cancel</button><button class="btn btn-primary" data-yes type="button">Reassign ${n}</button></div>`, { cls: 'mid' });
     m.card.querySelector('[data-no]').onclick = () => m.close();
     m.card.querySelector('[data-yes]').onclick = async () => {
       const to = m.card.querySelector('[data-to]').value; m.close();
       try {
-        await withBusy('Moving resources', (step) => commitMutation(`Move ${plural(n, 'resource')} out of ${label}`, (data) => {
+        await withBusy('Reassigning resources', (step) => commitMutation(`Reassign ${plural(n, 'resource')} from ${label}`, (data) => {
           data.resources.forEach((r) => {
             if (isS ? r.subject !== from : r.type !== from) return;
             if (isS) r.subject = to;
@@ -1889,7 +2037,7 @@
           });
           return data;
         }, {}, step));
-        renderTax(); toast(`Moved ${plural(n, 'resource')}. You can remove \u201c${label}\u201d now.`);
+        renderTax(); toast(`Reassigned ${plural(n, 'resource')}. You can remove \u201c${label}\u201d now.`);
       } catch (e) { showError(e); }
     };
   }
@@ -1979,9 +2127,10 @@
   function renderTiers() {
     const box = $('#tierList'), t = state.tiers; if (!box || !t) return;
     const count = (id) => state.data.resources.filter((r) => r.tier === id).length;
-    box.innerHTML = (t.items.length ? '<div class="trow tier head" aria-hidden="true"><span></span><span>Tier name</span><span>Views</span><span>Tooltip note</span><span>Code</span><span></span></div>' : '') + t.items.map((x, i) => {
+    box.innerHTML = (t.items.length ? '<div class="trow tier head" aria-hidden="true"><span></span><span></span><span>Tier name</span><span>Views</span><span>Tooltip note</span><span>Code</span><span></span></div>' : '') + t.items.map((x, i) => {
       const n = x.isNew ? 0 : count(x.id);
       return `<div class="trow tier" data-i="${i}">
+        ${dragHandle(x.name || 'tier')}
         <input type="color" value="${esc(x.color)}" data-k="color" aria-label="Colour for ${esc(x.name || 'tier ' + (i + 1))}">
         <label class="fld f-name"><span>Name</span><input type="text" value="${esc(x.name)}" data-k="name" maxlength="60" placeholder="Tier name" aria-label="Tier name"></label>
         <label class="fld f-min"><span>Views</span><input type="number" min="1" max="1000000" step="1" inputmode="numeric" value="${esc(x.min)}" data-k="min" aria-label="View threshold for ${esc(x.name || 'this tier')}"></label>
@@ -1994,6 +2143,7 @@
     $('#tierHint').textContent = t.dirty ? 'Unsaved changes. Tiers are shown lowest to highest; saving reorders them by view threshold.' : 'Badge colours and thresholds shown here are what the public site and the Edit sheet use right now.';
   }
   const tierDirty = () => { state.tiers.dirty = true; $('#tierSave').disabled = false; $('#tierReset').disabled = false; $('#tierHint').textContent = 'Unsaved changes. Tiers are shown lowest to highest; saving reorders them by view threshold.'; };
+  enableDragReorder('#tierList', () => state.tiers && state.tiers.items, () => { tierDirty(); renderTiers(); });
   $('#tierList').addEventListener('input', (e) => {
     const row = e.target.closest('.trow'); if (!row) return; const x = state.tiers.items[row.dataset.i]; const k = e.target.dataset.k;
     if (k === 'name' || k === 'color' || k === 'note') x[k] = e.target.value;
@@ -2239,6 +2389,44 @@
     window.dispatchEvent(new CustomEvent('adm:tab', { detail: tab }));   // admin-analytics.js starts and stops its live refresh
   }
   $('.tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });
+  if ($('.tax-jump')) $('.tax-jump').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-jump]'); if (!b) return;
+    const target = $(b.dataset.jump);
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  document.addEventListener('keydown', (e) => {
+    if (!state.user) return;
+    const mod = e.metaKey || e.ctrlKey;
+    const key = e.key.toLowerCase();
+    const dlgOpen = !!$('.dlg');
+    const inField = /^(input|textarea|select)$/i.test((e.target && e.target.tagName) || '') || !!(e.target && e.target.isContentEditable);
+    // Cmd/Ctrl+K focuses Library search from anywhere
+    if (mod && key === 'k' && !dlgOpen) {
+      e.preventDefault();
+      if (state.tab !== 'library') show('library');
+      const q = $('#lq'); if (q) { q.focus(); q.select(); }
+      return;
+    }
+    // '/' focuses Library search when not typing in a field
+    if (key === '/' && !mod && !e.altKey && !dlgOpen && !inField && state.tab === 'library') {
+      e.preventDefault();
+      const q = $('#lq'); if (q) q.focus();
+      return;
+    }
+    // Cmd/Ctrl+S triggers Save for active Edit modal or dirty Taxonomy card
+    if (mod && key === 's') {
+      const modalSave = $('.dlg .ed-actions [data-a="save"]');
+      if (modalSave && !modalSave.disabled) { e.preventDefault(); modalSave.click(); return; }
+      if (dlgOpen || state.tab !== 'taxonomy') return;
+      const ae = document.activeElement;
+      const btn = (ae && ae.closest('#tierCard')) ? $('#tierSave')
+        : (ae && ae.closest('#xdCard')) ? $('#xdSave')
+        : (ae && (ae.closest('#subjCard') || ae.closest('#typeCard'))) ? $('#taxSave')
+        : [$('#taxSave'), $('#tierSave'), $('#xdSave')].find((b) => b && !b.disabled);
+      if (btn && !btn.disabled) { e.preventDefault(); btn.click(); }
+      else e.preventDefault();
+    }
+  });
   window.addEventListener('hashchange', () => { const t = tabFromHash(); if (state.user && t && t !== state.tab) show(t, { fromHash: true }); });
   // a dot on a tab that holds changes nobody has saved yet
   function updateDots() {
