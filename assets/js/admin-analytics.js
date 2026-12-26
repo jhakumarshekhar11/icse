@@ -196,7 +196,8 @@
   }
   // points: [{ label, v }]; kind: 'line' | 'bars'. Returns nothing, draws into el.
   function chart(el, points, o) {
-    const W = Math.max(280, el.clientWidth || 640), H = o.h || 220, L = 40, R = 10, T = 12, B = 26;
+    const cw = Math.round(el.clientWidth || 640);
+    const W = Math.max(240, cw), H = o.h || 220, L = 40, R = 10, T = 12, B = 26;
     const iw = W - L - R, ih = H - T - B;
     const max = niceMax(Math.max(1, ...points.map((p) => p.v)));
     const n = points.length;
@@ -237,14 +238,24 @@
       const v = document.createElement('b'); v.textContent = num(p.v) + ' ' + o.unit; const l = document.createElement('span'); l.textContent = p.label;
       const key = document.createElement('i'); key.style.background = o.color;
       tip.append(l, key, v);
-      const tw = tip.offsetWidth; tip.style.left = Math.max(4, Math.min(W - tw - 4, x - tw / 2)) + 'px'; tip.style.top = Math.max(0, yAt(p.v) - 48) + 'px';
+      const hostW = el.clientWidth || W, tw = tip.offsetWidth;
+      const px = (x / W) * (svg.getBoundingClientRect().width || hostW);
+      tip.style.left = Math.max(4, Math.min(hostW - tw - 4, px - tw / 2)) + 'px';
+      tip.style.top = Math.max(0, yAt(p.v) - 48) + 'px';
     };
     const hide = () => { cur = -1; tip.hidden = true; cross.hidden = true; dot.hidden = true; svg.querySelectorAll('.an-col.hot').forEach((b) => b.classList.remove('hot')); };
-    svg.addEventListener('pointermove', (e) => {
+    const idxFrom = (e) => {
       const r = svg.getBoundingClientRect(), px = ((e.clientX - r.left) / r.width) * W;
-      show(o.kind === 'bars' ? Math.floor(((px - L) / iw) * n) : Math.round(((px - L) / iw) * (n - 1)));
+      return o.kind === 'bars' ? Math.floor(((px - L) / iw) * n) : Math.round(((px - L) / iw) * (n - 1));
+    };
+    svg.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') show(idxFrom(e)); });
+    svg.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return;
+      const idx = Math.max(0, Math.min(n - 1, idxFrom(e)));
+      if (idx === cur) hide(); else show(idx);
     });
-    svg.addEventListener('pointerleave', hide);
+    svg.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hide(); });
+    svg.addEventListener('pointercancel', hide);
     svg.addEventListener('blur', hide);
     svg.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); show((cur < 0 ? (e.key === 'ArrowRight' ? -1 : n) : cur) + (e.key === 'ArrowRight' ? 1 : -1)); }
@@ -470,6 +481,7 @@
   /* ---------- live (last 30 minutes) ---------- */
   async function liveTick() {
     const box = document.getElementById('anLiveBody'); if (!box || !S.token) return;
+    if (typeof tipEl !== 'undefined' && tipEl) tipEl.hidden = true;
     const f = (body) => api('runRealtimeReport', body);
     const { out, errs } = await settle({
       total: () => f({ metrics: mets('activeUsers') }),
@@ -501,13 +513,23 @@
     else if (e.target.closest('#anOut')) { disconnect(''); toast('Disconnected from Google Analytics'); }
   });
   host.addEventListener('change', (e) => { if (e.target.id === 'anRange') { S.range = e.target.value; load(); } });
-  // Hover and focus labels for the stacked bar and the live bars
+  // Hover, tap, and focus labels for the stacked bar and the live bars
   const tipEl = document.createElement('div'); tipEl.className = 'an-tip an-tip-fixed'; tipEl.hidden = true; document.body.appendChild(tipEl);
-  const tipShow = (t) => { const text = t.dataset && t.dataset.tip; if (!text) return; tipEl.textContent = text; tipEl.hidden = false; const r = t.getBoundingClientRect(); tipEl.style.left = Math.max(6, Math.min(innerWidth - tipEl.offsetWidth - 6, r.left + r.width / 2 - tipEl.offsetWidth / 2)) + 'px'; tipEl.style.top = Math.max(6, r.top - 38) + 'px'; };
-  host.addEventListener('pointerover', (e) => { const t = e.target.closest('[data-tip]'); if (t) tipShow(t); });
-  host.addEventListener('pointerout', (e) => { if (e.target.closest('[data-tip]')) tipEl.hidden = true; });
+  let activeTipNode = null;
+  const tipShow = (t) => { const text = t.dataset && t.dataset.tip; if (!text) return; activeTipNode = t; tipEl.textContent = text; tipEl.hidden = false; const r = t.getBoundingClientRect(); tipEl.style.left = Math.max(6, Math.min(innerWidth - tipEl.offsetWidth - 6, r.left + r.width / 2 - tipEl.offsetWidth / 2)) + 'px'; tipEl.style.top = Math.max(6, r.top - 38) + 'px'; };
+  const tipHide = () => { activeTipNode = null; tipEl.hidden = true; };
+  host.addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse') return; const t = e.target.closest('[data-tip]'); if (t) tipShow(t); });
+  host.addEventListener('pointerout', (e) => { if (e.pointerType !== 'mouse') return; if (e.target.closest('[data-tip]')) tipHide(); });
+  host.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    const t = e.target.closest('[data-tip]');
+    if (!t) { tipHide(); return; }
+    if (activeTipNode === t && !tipEl.hidden) tipHide();
+    else tipShow(t);
+  });
+  document.addEventListener('pointerdown', (e) => { if (!host.contains(e.target) && !tipEl.hidden) tipHide(); });
   host.addEventListener('focusin', (e) => { const t = e.target.closest('[data-tip]'); if (t) tipShow(t); });
-  host.addEventListener('focusout', () => { tipEl.hidden = true; });
+  host.addEventListener('focusout', tipHide);
 
   window.addEventListener('adm:tab', (e) => {
     S.active = e.detail === 'analytics';

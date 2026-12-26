@@ -705,7 +705,11 @@
   }
   const ago = (t) => { const s = Math.round((Date.now() - t) / 1000); return s < 45 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : 'today'; };
   function toggleMenu() { buildMenu(); menu.hidden ? openMenu() : closeMenu(); }
-  function openMenu() { buildMenu(); renderMenu(); menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); init().catch(() => {}); }
+  function openMenu() {
+    buildMenu(); renderMenu(); menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); init().catch(() => {});
+    const f = menu.querySelector('button:not([hidden]):not([disabled])');
+    if (f) f.focus({ preventScroll: true });
+  }
   function closeMenu() { if (menu) menu.hidden = true; if (btn) btn.setAttribute('aria-expanded', 'false'); }
 
   async function logout() {
@@ -794,13 +798,15 @@
     D.sub.textContent = reason || SUB;
     returnFocus = document.activeElement;
     dlg.hidden = false;
+    document.documentElement.classList.add('no-scroll');
     renderDialogState();
-    (OPT.email ? D.email : D.google).focus();
+    if (!(matchMedia && matchMedia('(pointer: coarse)').matches)) (OPT.email ? D.email : D.google).focus();
     init().catch(() => setMsg('Could not load sign-in. Check your connection and try again.'));
   }
   function closeDialog() {
     if (!dlg || dlg.hidden) return;
     dlg.hidden = true; D.pw.value = ''; D.pw.type = 'password'; D.show.textContent = 'Show'; setBusy(false);
+    document.documentElement.classList.remove('no-scroll');
     justLoggedIn = justLoggedIn && !!user;
     if (returnFocus && returnFocus.focus) returnFocus.focus({ preventScroll: true });
   }
@@ -928,11 +934,14 @@
     const pwUser = isPasswordUser(user);
     S.pwForm.hidden = !pwUser; S.google.hidden = pwUser;
     sReturn = document.activeElement;
-    sdlg.hidden = false; S.name.focus();
+    sdlg.hidden = false;
+    document.documentElement.classList.add('no-scroll');
+    if (!(matchMedia && matchMedia('(pointer: coarse)').matches)) S.name.focus();
   }
   function closeSettings() {
     if (!sdlg || sdlg.hidden) return;
     sdlg.hidden = true; S.cur.value = S.pw.value = '';
+    document.documentElement.classList.remove('no-scroll');
     if (sReturn && sReturn.focus) sReturn.focus({ preventScroll: true });
   }
   async function saveName(e) {

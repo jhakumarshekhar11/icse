@@ -808,10 +808,12 @@
     if (el.dlg.parentNode !== host) host.appendChild(el.dlg);
     shareReturn = document.activeElement;
     el.dlg.hidden = false;
-    el.shCopy.focus();
+    document.documentElement.classList.add('no-scroll');
+    if (!(matchMedia && matchMedia('(pointer: coarse)').matches)) el.shCopy.focus();
   }
   function closeShare() {
     el.dlg.hidden = true; state.shareFor = null;
+    if (!Viewer.isOpen()) document.documentElement.classList.remove('no-scroll');
     if (shareReturn && shareReturn.focus) shareReturn.focus({ preventScroll: true });
   }
   el.shClose.addEventListener('click', closeShare);
@@ -1006,8 +1008,8 @@
     qTimer = setTimeout(() => setQuery(el.q.value), 120);
   });
   el.form.addEventListener('submit', (e) => { e.preventDefault(); $('#library').scrollIntoView({ behavior: 'smooth' }); });
-  el.clear.addEventListener('click', () => setQuery('', true));
-  el.quick.addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) setQuery(b.dataset.q, true); });
+  el.clear.addEventListener('click', () => setQuery('', !(matchMedia && matchMedia('(pointer: coarse)').matches)));
+  el.quick.addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) setQuery(b.dataset.q, !(matchMedia && matchMedia('(pointer: coarse)').matches)); });
 
   function bindChips(node, key) {
     node.addEventListener('click', (e) => {
@@ -1347,6 +1349,7 @@
   function closeRequestDialog() {
     if (!reqDlgEl) return;
     reqDlgEl.hidden = true;
+    if (!(window.Viewer && Viewer.isOpen && Viewer.isOpen())) document.documentElement.classList.remove('no-scroll');
     if (reqReturn && reqReturn.focus && document.contains(reqReturn)) reqReturn.focus({ preventScroll: true });
   }
 
@@ -1449,7 +1452,8 @@
     if (d.parentNode !== host) host.appendChild(d);
     reqReturn = document.activeElement;
     d.hidden = false;
-    d.querySelector('[data-req-text]').focus();
+    document.documentElement.classList.add('no-scroll');
+    if (!(matchMedia && matchMedia('(pointer: coarse)').matches)) d.querySelector('[data-req-text]').focus();
   }
 
   /* ---------- 4-minute timed exam prompt ---------- */

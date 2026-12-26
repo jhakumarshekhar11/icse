@@ -16,7 +16,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet"></noscript>
   <link rel="stylesheet" href="/assets/css/style.css">
-  <link rel="stylesheet" href="/assets/css/admin.css?v=5">
+  <link rel="stylesheet" href="/assets/css/admin.css?v=8">
 </head>
 <body class="adm">
 
@@ -34,7 +34,7 @@
   <symbol id="i-zin" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></symbol>
   <symbol id="i-zout" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8 11h6"/></symbol>
   <symbol id="i-fitw" viewBox="0 0 24 24"><path d="M4 5v14M20 5v14M8 12h8M8 12l2.5-2.5M8 12l2.5 2.5M16 12l-2.5-2.5M16 12l-2.5 2.5"/></symbol>
-  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h5"/></symbol>
   <symbol id="i-exit" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></symbol>
   <symbol id="i-read" viewBox="0 0 24 24"><path d="M3 5.5C5.5 4 9 4 12 6c3-2 6.5-2 9-.5V19c-2.5-1.5-6-1.5-9 .5-3-2-6.5-2-9-.5z"/><path d="M12 6v13.5"/></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 20h16"/></symbol>
@@ -49,6 +49,7 @@
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 2.5 20h19L12 4zM12 10v4m0 3v.01"/></symbol>
   <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M16 8l4 4-4 4M20 12H9"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/></symbol>
 </svg>
 
 <div class="ambient" aria-hidden="true"><i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i></div>
@@ -108,7 +109,7 @@
 
       <section id="tab-library" data-panel="library" hidden>
         <div class="lib-tools glass">
-          <div class="search-s"><svg class="ic"><use href="#i-search"/></svg><input id="lq" type="search" placeholder="Search title, subject, type or year" aria-label="Search library"></div>
+          <div class="search-s"><svg class="ic"><use href="#i-search"/></svg><input id="lq" type="search" placeholder="Search title, subject, type or year ( / or Ctrl+K )" aria-label="Search library"></div>
           <select id="fSubject" aria-label="Subject"></select>
           <select id="fType" aria-label="Type"></select>
           <select id="fYear" aria-label="Year"></select>
@@ -118,12 +119,21 @@
           </select>
           <button class="btn sm" id="fClear" type="button" hidden>Clear filters</button>
         </div>
+        <div class="lib-chips" id="libChips" role="group" aria-label="Quick maintenance filters">
+          <button class="chip" type="button" data-quick="no-timer" aria-pressed="false">Missing timer <span class="n" data-qn="no-timer">0</span></button>
+          <button class="chip" type="button" data-quick="no-code" aria-pressed="false">Missing codes <span class="n" data-qn="no-code">0</span></button>
+          <button class="chip" type="button" data-quick="zero-opens" aria-pressed="false">Zero opens <span class="n" data-qn="zero-opens">0</span></button>
+          <button class="chip" type="button" data-quick="draft" aria-pressed="false">Drafts <span class="n" data-qn="draft">0</span></button>
+        </div>
         <div class="lib-stats glass" id="libStats" aria-label="Counter totals">
           <div class="lib-stat"><span class="lb">Downloads</span><b id="stDl">0</b></div>
           <div class="lib-stat"><span class="lb">Opens</span><b id="stOpen">0</b></div>
           <div class="lib-stat"><span class="lb">Timed exams</span><b id="stExam">0</b></div>
           <div class="lib-stat lib-stat-live" id="stLiveWrap"><span class="lb"><i class="live-dot" aria-hidden="true"></i>Watching now</span><b id="stLive">0</b></div>
-          <button class="btn" id="refreshCountsBtn" type="button" title="Fetch latest counts from Firestore">Refresh counts</button>
+          <div class="lib-stats-acts">
+            <button class="btn sm" id="densityBtn" type="button" aria-pressed="false" title="Toggle compact table rows">Compact view</button>
+            <button class="btn sm" id="refreshCountsBtn" type="button" title="Fetch latest counts from Firestore">Refresh counts</button>
+          </div>
         </div>
         <div class="bulk glass" id="bulkBar" hidden>
           <b id="bulkN"></b>
@@ -131,11 +141,11 @@
           <button class="btn danger" id="bulkDel" type="button"><svg class="ic"><use href="#i-trash"/></svg>Delete selected</button>
           <button class="btn" id="bulkClear" type="button">Clear selection</button>
         </div>
-        <div class="tbl-wrap glass">
+        <div class="tbl-wrap glass" id="tblWrap">
           <table class="tbl" id="tbl">
             <thead><tr>
               <th class="c-sel"><input type="checkbox" id="selAll" aria-label="Select all shown"></th>
-              <th><button class="th" data-sort="title">Title</button></th>
+              <th class="c-title"><button class="th" data-sort="title">Title</button></th>
               <th><button class="th" data-sort="subject">Subject</button></th>
               <th><button class="th" data-sort="type">Type</button></th>
               <th><button class="th" data-sort="year">Year</button></th>
@@ -154,16 +164,23 @@
       </section>
 
       <section id="tab-taxonomy" data-panel="taxonomy" hidden>
+        <nav class="tax-jump" aria-label="Jump to section">
+          <button class="chip" type="button" data-jump="#subjCard">Subjects</button>
+          <button class="chip" type="button" data-jump="#typeCard">Types</button>
+          <button class="chip" type="button" data-jump="#tierCard">View tiers</button>
+          <button class="chip" type="button" data-jump="#xdCard">Timed exam defaults</button>
+        </nav>
         <div class="tax-grid">
-          <div class="glass tax-card">
+          <div class="glass tax-card" id="subjCard">
             <div class="tax-head"><h2>Subjects</h2><button class="btn" id="addSubject" type="button"><svg class="ic"><use href="#i-plus"/></svg>Add subject</button></div>
             <div id="subjList" class="tax-list"></div>
           </div>
-          <div class="glass tax-card">
+          <div class="glass tax-card" id="typeCard">
             <div class="tax-head"><h2>Types</h2><button class="btn" id="addType" type="button"><svg class="ic"><use href="#i-plus"/></svg>Add type</button></div>
             <div id="typeList" class="tax-list"></div>
           </div>
         </div>
+        <div class="tax-save tax-save-main" id="taxSaveBar"><button class="btn btn-primary" id="taxSave" type="button" disabled>Save changes</button><button class="btn" id="taxReset" type="button" disabled>Discard</button><span class="hint" id="taxHint"></span></div>
         <div class="glass tax-card xd-card" id="tierCard">
           <div class="tax-head"><h2>View tiers</h2>
             <div class="tax-head-btns">
@@ -181,7 +198,6 @@
           <div id="xdList" class="xd-list"></div>
           <div class="tax-save"><button class="btn btn-primary" id="xdSave" type="button" disabled>Save exam defaults</button><button class="btn" id="xdReset" type="button" disabled>Discard</button><span class="hint" id="xdHint"></span></div>
         </div>
-        <div class="tax-save"><button class="btn btn-primary" id="taxSave" type="button" disabled>Save changes</button><button class="btn" id="taxReset" type="button" disabled>Discard</button><span class="hint" id="taxHint"></span></div>
       </section>
 
       <section id="tab-activity" data-panel="activity" hidden>
@@ -212,23 +228,24 @@
     <div class="v-bar">
       <button class="ib o-close" id="vClose" type="button" aria-label="Close preview" title="Close (Esc)"><svg class="ic"><use href="#i-close"/></svg></button>
       <div class="v-title"><strong id="vTitle"></strong><span id="vSub"></span></div>
-      <div class="grp" role="group" aria-label="Page navigation">
-        <button class="ib" id="vPrev" type="button" aria-label="Previous page"><svg class="ic"><use href="#i-up"/></svg></button>
-        <span class="pg-in"><label class="sr" for="vPage">Go to page</label><input id="vPage" type="number" min="1" value="1" inputmode="numeric"> of <span id="vTotal">–</span></span>
-        <button class="ib" id="vNext" type="button" aria-label="Next page"><svg class="ic"><use href="#i-down"/></svg></button>
-      </div>
-      <div class="grp" role="group" aria-label="Zoom">
-        <button class="ib zbtn" id="vZout" type="button" aria-label="Zoom out"><svg class="ic"><use href="#i-zout"/></svg></button>
-        <span class="zl" id="vZoom">100%</span>
-        <button class="ib zbtn" id="vZin" type="button" aria-label="Zoom in"><svg class="ic"><use href="#i-zin"/></svg></button>
-        <button class="ib" id="vFit" type="button" aria-label="Fit to width"><svg class="ic"><use href="#i-fitw"/></svg></button>
-      </div>
-      <span class="v-break"></span>
-      <button class="ib" id="vSave" type="button" hidden><svg class="ic"><use href="#i-bookmark"/></svg></button>
-      <button class="ib" id="vShare" type="button" hidden><svg class="ic"><use href="#i-share"/></svg></button>
-      <a class="ib" id="vReport" hidden><svg class="ic"><use href="#i-flag"/></svg></a>
-      <button class="ib o-full" id="vFull" type="button" aria-label="Fullscreen"><svg class="ic"><use href="#i-full"/></svg></button>
       <a class="btn btn-primary o-dl" id="vDl" href="#" download><svg class="ic"><use href="#i-download"/></svg>Download</a>
+      <div id="vBar2">
+        <div class="grp" role="group" aria-label="Page navigation">
+          <button class="ib" id="vPrev" type="button" aria-label="Previous page"><svg class="ic"><use href="#i-up"/></svg></button>
+          <span class="pg-in"><label class="sr" for="vPage">Go to page</label><input id="vPage" type="number" min="1" value="1" inputmode="numeric"> of <span id="vTotal">–</span></span>
+          <button class="ib" id="vNext" type="button" aria-label="Next page"><svg class="ic"><use href="#i-down"/></svg></button>
+        </div>
+        <div class="grp" role="group" aria-label="Zoom">
+          <button class="ib zbtn" id="vZout" type="button" aria-label="Zoom out"><svg class="ic"><use href="#i-zout"/></svg></button>
+          <span class="zl" id="vZoom">100%</span>
+          <button class="ib zbtn" id="vZin" type="button" aria-label="Zoom in"><svg class="ic"><use href="#i-zin"/></svg></button>
+          <button class="ib" id="vFit" type="button" aria-label="Fit to width"><svg class="ic"><use href="#i-fitw"/></svg></button>
+        </div>
+        <button class="ib" id="vSave" type="button" hidden><svg class="ic"><use href="#i-bookmark"/></svg></button>
+        <button class="ib" id="vShare" type="button" hidden><svg class="ic"><use href="#i-share"/></svg></button>
+        <a class="ib" id="vReport" hidden><svg class="ic"><use href="#i-flag"/></svg></a>
+        <button class="ib o-full" id="vFull" type="button" aria-label="Fullscreen"><svg class="ic"><use href="#i-full"/></svg></button>
+      </div>
     </div>
     <div class="v-scroll" id="vScroll" tabindex="-1">
       <div class="v-pages" id="vPages"></div>
@@ -249,8 +266,8 @@
 <script defer src="/assets/js/admin-gh.js"></script>
 <script defer src="/assets/js/viewer.js"></script>
 <script defer src="/assets/js/admin-keywords.js"></script>
-<script defer src="/assets/js/admin.js"></script>
-<script defer src="/assets/js/admin-analytics.js"></script>
+<script defer src="/assets/js/admin.js?v=3"></script>
+<script defer src="/assets/js/admin-analytics.js?v=2"></script>
 <script defer src="/assets/js/admin-arena.js?v=3"></script>
 <script defer src="/assets/js/to-top.js"></script>
 </body>

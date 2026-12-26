@@ -102,7 +102,7 @@
       var go = el('button', 'btn btn-primary', 'Save new password'); go.type = 'submit';
       form.appendChild(wrap); form.appendChild(msg); form.appendChild(go);
       box.appendChild(form);
-      pw.focus();
+      if (!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) pw.focus();
       form.addEventListener('submit', function (ev) {
         ev.preventDefault();
         if (pw.value.length < MIN) { msg.textContent = 'Use at least ' + MIN + ' characters.'; pw.focus(); return; }
