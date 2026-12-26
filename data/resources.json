@@ -10,7 +10,7 @@
     {
       "id": "englishlit",
       "name": "English Literature",
-      "accent": "#977860",
+      "accent": "#dc2626",
       "code": "012",
       "altCode": "ENG2"
     },
@@ -66,7 +66,7 @@
     {
       "id": "hindi",
       "name": "Hindi",
-      "accent": "#fcd34d",
+      "accent": "#e07a2b",
       "code": "051",
       "altCode": "HIN"
     },
