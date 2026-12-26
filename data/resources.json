@@ -3,14 +3,14 @@
     {
       "id": "englishlang",
       "name": "English Language",
-      "accent": "#03b5a9",
+      "accent": "#3b82f6",
       "code": "011",
       "altCode": "ENG1"
     },
     {
       "id": "englishlit",
       "name": "English Literature",
-      "accent": "#fcd34d",
+      "accent": "#977860",
       "code": "012",
       "altCode": "ENG2"
     },
