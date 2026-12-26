@@ -6639,7 +6639,7 @@
     {
       "id": "loop",
       "name": "while(true) { Centum(); }",
-      "min": 1000,
+      "min": 1250,
       "color": "#FF3131",
       "note": "An infinite loop of absolute academic perfection that can never be stopped.",
       "code": true
