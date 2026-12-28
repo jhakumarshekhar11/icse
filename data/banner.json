@@ -2,10 +2,10 @@
   "enabled": false,
   "id": "notice-2027-01",
   "tone": "info",
-  "message": "",
+  "message": "3 days to go for New Year, Give Your Best!",
   "linkText": "",
   "linkUrl": "",
-  "startDate": "",
-  "endDate": "",
+  "startDate": "2026-12-29",
+  "endDate": "2027-01-01",
   "dismissible": true
 }
