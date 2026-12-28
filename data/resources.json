@@ -36,6 +36,13 @@
       "altCode": "SCI3"
     },
     {
+      "id": "commercialstudies",
+      "name": "Commercial Studies",
+      "accent": "#553b39",
+      "code": "631",
+      "altCode": "CST"
+    },
+    {
       "id": "maths",
       "name": "Mathematics",
       "accent": "#a28067",
@@ -64,25 +71,18 @@
       "altCode": "CTA"
     },
     {
-      "id": "hindi",
-      "name": "Hindi",
-      "accent": "#e07a2b",
-      "code": "051",
-      "altCode": "HIN"
-    },
-    {
-      "id": "commercialstudies",
-      "name": "Commercial Studies",
-      "accent": "#553b39",
-      "code": "631",
-      "altCode": "CST"
-    },
-    {
       "id": "economics",
       "name": "Economic Applications",
       "accent": "#b7410e",
       "code": "871",
       "altCode": "EAS"
+    },
+    {
+      "id": "hindi",
+      "name": "Hindi",
+      "accent": "#e07a2b",
+      "code": "051",
+      "altCode": "HIN"
     },
     {
       "id": "robotics-ai",
