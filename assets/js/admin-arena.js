@@ -114,11 +114,14 @@
     loading: false,
     period: 'daily',
     lbSearch: '',
+    lbFlagOnly: false,
     lbMap: {},
     boardsCount: { daily: 0, global: 0 },
     lobby: {},
     staleLobby: [],
-    duels: []
+    duels: [],
+    duelFilter: 'all',
+    watching: {}
   };
 
   function toast(msg) {
@@ -171,6 +174,7 @@
               <button class="btn sm" data-ar-period="weekly" type="button">Weekly</button>
               <button class="btn sm" data-ar-period="monthly" type="button">Monthly</button>
               <button class="btn sm" data-ar-period="global" type="button">All-Time</button>
+              <button class="chip sm" id="arFlagBtn" type="button" aria-pressed="false" title="Show only entries with unusual XP/exam/win ratios">Flagged only <span class="n" id="arFlagCnt">0</span></button>
               <input id="arLbSearch" type="search" placeholder="Filter nickname or uid…" aria-label="Filter leaderboard">
             </div>
           </div>
@@ -180,6 +184,14 @@
               <tbody id="arLbRows"><tr><td colspan="9" class="hint">Loading…</td></tr></tbody>
             </table>
           </div>
+        </div>
+
+        <div class="glass tax-card" style="margin-bottom:16px">
+          <div class="tax-head">
+            <h2>Watching Now by Paper <span class="n" id="arWatchBadge">0</span></h2>
+            <button class="btn sm" id="arWatchRefresh" type="button">Refresh live</button>
+          </div>
+          <div id="arWatchList" class="act-list"><p class="hint">Loading active viewers…</p></div>
         </div>
 
         <div class="act-grid">
@@ -198,6 +210,13 @@
                 <button class="btn sm" type="submit">Inspect</button>
               </form>
             </div>
+            <div class="req-pills" id="arDuelFilters" style="margin-bottom:10px">
+              <button class="chip sm" type="button" data-df="all" aria-pressed="true">All</button>
+              <button class="chip sm" type="button" data-df="open" aria-pressed="false">Open</button>
+              <button class="chip sm" type="button" data-df="locked" aria-pressed="false">Locked</button>
+              <button class="chip sm" type="button" data-df="expired" aria-pressed="false">Expired lock</button>
+              <button class="chip sm" type="button" data-df="done" aria-pressed="false">Done</button>
+            </div>
             <div id="arDuelsList" class="act-list"><p class="hint">Loading duels…</p></div>
           </div>
         </div>
@@ -214,6 +233,18 @@
     document.getElementById('arLbSearch').addEventListener('input', (e) => {
       state.lbSearch = e.target.value.trim().toLowerCase();
       renderBoard();
+    });
+    document.getElementById('arFlagBtn').addEventListener('click', (e) => {
+      state.lbFlagOnly = !state.lbFlagOnly;
+      e.currentTarget.setAttribute('aria-pressed', state.lbFlagOnly ? 'true' : 'false');
+      renderBoard();
+    });
+    document.getElementById('arWatchRefresh').addEventListener('click', () => loadWatching());
+    document.getElementById('arDuelFilters').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-df]'); if (!b) return;
+      state.duelFilter = b.dataset.df;
+      host.querySelectorAll('[data-df]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.df === state.duelFilter ? 'true' : 'false'));
+      renderDuels();
     });
     document.getElementById('arRefreshBtn').addEventListener('click', () => loadAll());
     document.getElementById('arRetryBtn').addEventListener('click', () => loadAll());
@@ -369,6 +400,7 @@
       renderBoard();
       renderLobby();
       renderDuels();
+      loadWatching();
     } catch (e) {
       if (e.message === 'AUTH_NEEDED') showAuth(true);
       else {
@@ -380,6 +412,33 @@
     } finally {
       state.loading = false;
     }
+  }
+
+  async function loadWatching() {
+    const el = document.getElementById('arWatchList');
+    const C = root.ICSE_COUNTER;
+    if (!el) return;
+    if (!C || !C.ready() || !C.fetchWatching) { el.innerHTML = '<p class="hint">Live viewer counter is not configured.</p>'; return; }
+    try {
+      const w = await C.fetchWatching(true);
+      state.watching = (w && w.counts) || {};
+      if (w && w.stale && w.stale.length && C.pruneWatching) C.pruneWatching(w.stale);
+      renderWatching();
+    } catch { el.innerHTML = '<p class="hint">Could not read live viewers.</p>'; }
+  }
+
+  function renderWatching() {
+    const el = document.getElementById('arWatchList'), badge = document.getElementById('arWatchBadge');
+    if (!el) return;
+    const entries = Object.entries(state.watching || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+    const total = entries.reduce((a, [, n]) => a + n, 0);
+    if (badge) badge.textContent = total;
+    if (!entries.length) { el.innerHTML = '<p class="hint">Nobody is actively viewing a paper right now.</p>'; return; }
+    const resList = (root.ADM_APP && root.ADM_APP.state && root.ADM_APP.state.data && root.ADM_APP.state.data.resources) || [];
+    el.innerHTML = entries.map(([pid, n]) => {
+      const r = resList.find((x) => x.id === pid);
+      return `<div class="act"><i class="dot" style="--accent:#4ade80"></i><div class="tx"><b>${esc(r ? r.title : pid)}</b><span>${esc(pid)}</span></div><span class="badge watching"><i class="live-dot" aria-hidden="true"></i>${n} watching</span></div>`;
+    }).join('');
   }
 
   function showAuth(need) {
@@ -396,59 +455,103 @@
     document.getElementById('arDuelCnt').textContent = state.duels.length;
   }
 
+  function anomalyReason(r) {
+    const flags = [];
+    if (r.xp >= 500 && r.ex === 0) flags.push('High XP with 0 exams');
+    else if (r.ex > 0 && r.xp / r.ex > 220) flags.push(`High XP/exam (${Math.round(r.xp / r.ex)})`);
+    if (r.dw > r.ex * 3 + 5) flags.push('Duel wins far exceed exams');
+    if (r.st > 365) flags.push(`Extreme streak (${r.st}d)`);
+    return flags.join('; ');
+  }
+
   function renderBoard() {
     const q = state.lbSearch;
-    const rows = Object.entries(state.lbMap || {})
+    const ranked = Object.entries(state.lbMap || {})
       .filter(([, v]) => v && typeof v === 'object' && v.n)
-      .map(([uid, v]) => ({
-        uid, n: String(v.n), xp: Number(v.xp) || 0, ex: Number(v.ex) || 0,
-        dw: Number(v.dw) || 0, st: Number(v.st) || 0, at: Number(v.at) || 0
-      }))
+      .map(([uid, v]) => {
+        const row = {
+          uid, n: String(v.n), xp: Number(v.xp) || 0, ex: Number(v.ex) || 0,
+          dw: Number(v.dw) || 0, st: Number(v.st) || 0, at: Number(v.at) || 0
+        };
+        row.flag = anomalyReason(row);
+        return row;
+      })
       .sort((a, b) => b.xp - a.xp || b.ex - a.ex)
-      .map((r, i) => Object.assign(r, { rank: i + 1 }))
-      .filter((r) => !q || r.n.toLowerCase().includes(q) || r.uid.toLowerCase().includes(q));
+      .map((r, i) => Object.assign(r, { rank: i + 1 }));
+
+    const flagCnt = ranked.filter((r) => !!r.flag).length;
+    const fc = document.getElementById('arFlagCnt'); if (fc) fc.textContent = flagCnt;
+
+    const rows = ranked.filter((r) => {
+      if (state.lbFlagOnly && !r.flag) return false;
+      return !q || r.n.toLowerCase().includes(q) || r.uid.toLowerCase().includes(q);
+    });
 
     const tb = document.getElementById('arLbRows');
     if (!rows.length) {
-      tb.innerHTML = '<tr><td colspan="9" class="hint">No entries on this board yet.</td></tr>';
+      tb.innerHTML = `<tr><td colspan="9" class="hint">${state.lbFlagOnly ? 'No flagged entries on this board.' : 'No entries on this board yet.'}</td></tr>`;
       return;
     }
     tb.innerHTML = rows.slice(0, 150).map((r) => `
-      <tr>
+      <tr class="${r.flag ? 'ar-flagged' : ''}">
         <td class="ar-rank">#${r.rank}</td>
-        <td class="ar-name"><b>${esc(r.n)}</b></td>
+        <td class="ar-name"><b>${esc(r.n)}</b>${r.flag ? ` <span class="badge draft" title="${esc(r.flag)}">! Flag</span>` : ''}</td>
         <td title="${esc(r.uid)}" class="ar-uid">${esc(r.uid.slice(0, 8))}…</td>
         <td class="ar-xp" data-l="XP"><b>${r.xp}</b></td>
         <td data-l="Exams">${r.ex}</td>
         <td data-l="Wins">${r.dw}</td>
         <td data-l="Streak">${r.st}d</td>
         <td class="ar-when">${esc(fmtAgo(r.at))}</td>
-        <td class="ar-act"><button class="btn sm" type="button" data-ar-copy="${esc(r.uid)}" title="Copy this student's user ID (to ban them in firestore.rules)">Copy ID</button> <button class="btn sm danger" type="button" data-ar-rm="${esc(r.uid)}" data-nick="${esc(r.n)}">Remove</button></td>
+        <td class="ar-act">
+          <button class="btn sm" type="button" data-ar-copy="${esc(r.uid)}" title="Copy this student's user ID (to ban them in firestore.rules)">Copy ID</button>
+          <button class="btn sm danger" type="button" data-ar-rm="${esc(r.uid)}" data-nick="${esc(r.n)}">Remove</button>
+          <button class="btn sm danger" type="button" data-ar-purge="${esc(r.uid)}" data-nick="${esc(r.n)}" title="Remove from daily, weekly, monthly, and all-time boards">Purge all</button>
+        </td>
       </tr>`).join('');
   }
 
-  // Moderation: remove one student's entry from the board on screen (all shards of the all-time board).
+  // Moderation: remove one student's entry from a list of board IDs.
   // It needs the admin rule in firestore.rules; without it Firebase refuses and we say so.
-  async function removeBoardEntry(uid) {
+  async function removeFromBoards(uid, boardIds) {
     const headers = await authHeaders(true);
-    const id = boardIdFor(state.period);
-    const ids = state.period === 'global' ? ['global', 'global-2', 'global-3', 'global-4'] : [id];
-    let removed = false;
-    for (const bid of ids) {
+    let count = 0;
+    for (const bid of boardIds) {
       const doc = await fetchDoc(`leaderboards/${encodeURIComponent(bid)}`);
       if (!doc || !(uid in doc)) continue;
       const res = await fetch(`${DB_BASE}/leaderboards/${encodeURIComponent(bid)}?updateMask.fieldPaths=${encodeURIComponent(uid)}`, { method: 'PATCH', headers, body: JSON.stringify({ fields: {} }) });
       if (res.status === 403) throw new Error('Firebase refused. Add your Google email to adminEmails() in firestore.rules and publish it.');
       if (!res.ok) throw new Error(`Firestore ${res.status}`);
-      removed = true;
+      count++;
     }
-    return removed;
+    return count;
+  }
+  async function removeBoardEntry(uid) {
+    const id = boardIdFor(state.period);
+    const ids = state.period === 'global' ? ['global', 'global-2', 'global-3', 'global-4'] : [id];
+    return (await removeFromBoards(uid, ids)) > 0;
+  }
+  async function purgeUserAllBoards(uid) {
+    const ids = ['global', 'global-2', 'global-3', 'global-4', boardIdFor('daily'), boardIdFor('weekly'), boardIdFor('monthly')];
+    return removeFromBoards(uid, [...new Set(ids)]);
   }
   async function onBoardAction(e) {
-    const cp = e.target.closest('[data-ar-copy]'), rm = e.target.closest('[data-ar-rm]');
+    const cp = e.target.closest('[data-ar-copy]'), rm = e.target.closest('[data-ar-rm]'), pg = e.target.closest('[data-ar-purge]');
     if (cp) { try { await navigator.clipboard.writeText(cp.dataset.arCopy); toast('User ID copied'); } catch { toast('Could not copy the user ID.'); } return; }
+    const UI = root.ADM_UI;
+    if (pg) {
+      const nick = pg.dataset.nick, uid = pg.dataset.arPurge;
+      const ok = UI ? await UI.confirmDialog({ title: `Purge ${nick} from ALL boards?`, body: '<p>Removes this student from the current Daily, Weekly, Monthly, and all All-Time leaderboard shards in one action. To block them permanently, use <b>Copy ID</b> and add it to <code>bannedUids()</code> in firestore.rules.</p>', ok: 'Purge all boards', danger: true }) : confirm(`Purge ${nick} from ALL boards?`);
+      if (!ok) return;
+      try {
+        const n = await purgeUserAllBoards(uid);
+        delete state.lbMap[uid];
+        renderBoard();
+        toast(n ? `Purged ${nick} from ${n} board${n === 1 ? '' : 's'}.` : 'That entry was not found on any active board.');
+      } catch (err) { toast(err.message || 'Could not purge this user.'); }
+      return;
+    }
     if (!rm) return;
-    const UI = root.ADM_UI, nick = rm.dataset.nick, uid = rm.dataset.arRm;
+    const nick = rm.dataset.nick, uid = rm.dataset.arRm;
     const ok = UI ? await UI.confirmDialog({ title: `Remove ${nick} from this board?`, body: '<p>Their entry is deleted from this board only. It comes back the next time they sync unless they change their nickname. To keep someone off for good, use <b>Copy ID</b> and add it to <code>bannedUids()</code> in firestore.rules.</p>', ok: 'Remove entry', danger: true }) : confirm(`Remove ${nick} from this board?`);
     if (!ok) return;
     try {
@@ -504,21 +607,29 @@
 
   function renderDuels() {
     const now = Math.floor(Date.now() / 1000);
-    document.getElementById('arDuelsBadge').textContent = state.duels.length;
+    const enriched = state.duels.map((d) => {
+      const done = d.status === 'done';
+      const expired = d.status === 'claimed' && now >= (Number(d.claimedAt) || 0) + CLAIM_TTL_SEC;
+      const locked = d.status === 'claimed' && !expired;
+      const kind = done ? 'done' : expired ? 'expired' : locked ? 'locked' : 'open';
+      return { d, kind };
+    });
+    const shown = state.duelFilter === 'all' ? enriched : enriched.filter((x) => x.kind === state.duelFilter);
+    document.getElementById('arDuelsBadge').textContent = `${shown.length}${state.duelFilter !== 'all' ? '/' + enriched.length : ''}`;
     const el = document.getElementById('arDuelsList');
-    if (!state.duels.length) {
-      el.innerHTML = '<p class="hint">No duels recorded yet.</p>';
+    if (!shown.length) {
+      el.innerHTML = `<p class="hint">${enriched.length ? 'No duels match this filter.' : 'No duels recorded yet.'}</p>`;
       return;
     }
-    el.innerHTML = state.duels.map((d) => {
-      const done = d.status === 'done';
-      const locked = d.status === 'claimed' && now < (Number(d.claimedAt) || 0) + CLAIM_TTL_SEC;
-      const color = done ? '#4ade80' : locked ? '#60a5fa' : '#fbbf24';
-      const stTxt = done
+    el.innerHTML = shown.map(({ d, kind }) => {
+      const color = kind === 'done' ? '#4ade80' : kind === 'locked' ? '#60a5fa' : kind === 'expired' ? '#f87171' : '#fbbf24';
+      const stTxt = kind === 'done'
         ? `${esc(d.cName)} ${esc(d.cScore)} vs ${esc(d.oName)} ${esc(d.oScore)} (${fmtMin(d.oMs)})`
-        : locked
+        : kind === 'locked'
           ? `Locked by ${esc(d.oName)} · ${Math.ceil(((Number(d.claimedAt) || 0) + CLAIM_TTL_SEC - now) / 60)}m left`
-          : `Open (${esc(d.cScore)}/${esc(d.total)}) · ${d.public ? 'Public' : 'Private'}`;
+          : kind === 'expired'
+            ? `Expired lock (${esc(d.oName)}) · Open to reclaim`
+            : `Open (${esc(d.cScore)}/${esc(d.total)}) · ${d.public ? 'Public' : 'Private'}`;
       return `
         <div class="act">
           <i class="dot" style="--accent:${color}"></i>
@@ -526,9 +637,32 @@
             <b>${esc((d._code || '').toUpperCase())} · ${esc(d.rid)}</b>
             <span>${stTxt} · ${esc(fmtAgo(d.at))}</span>
           </div>
-          <a href="/acc/?duel=${encodeURIComponent(d._code || '')}" target="_blank" rel="noopener">Open</a>
+          <div class="hist-acts">
+            ${kind !== 'done' ? `<button class="btn sm danger" type="button" data-del-duel="${esc(d._code || '')}">Delete</button>` : ''}
+            <a href="/acc/?duel=${encodeURIComponent(d._code || '')}" target="_blank" rel="noopener">Open</a>
+          </div>
         </div>`;
     }).join('');
+    el.querySelectorAll('[data-del-duel]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const code = b.dataset.delDuel;
+        if (!code) return;
+        const UI = root.ADM_UI;
+        const ok = UI ? await UI.confirmDialog({ title: `Delete duel ${code.toUpperCase()}?`, body: '<p>Removes this duel document from Firestore and clears it from the lobby if present. Requires admin delete rules in firestore.rules.</p>', ok: 'Delete duel', danger: true }) : confirm(`Delete duel ${code.toUpperCase()}?`);
+        if (!ok) return;
+        try {
+          const headers = await authHeaders(false);
+          const res = await fetch(`${DB_BASE}/duels/${encodeURIComponent(code)}`, { method: 'DELETE', headers });
+          if (res.status === 403) { toast('Firebase refused delete. Check admin rule in firestore.rules.'); return; }
+          if (!res.ok && res.status !== 404) throw new Error(`Firestore ${res.status}`);
+          await removeLobbyCodes([code]).catch(() => false);
+          state.duels = state.duels.filter((x) => x._code !== code);
+          delete state.lobby[code];
+          renderDuels(); renderLobby(); renderKpis();
+          toast(`Deleted duel ${code.toUpperCase()}.`);
+        } catch (err) { toast(err.message || 'Could not delete duel.'); }
+      });
+    });
   }
 
   /* ---------- Listen to admin.js tab switch ---------- */

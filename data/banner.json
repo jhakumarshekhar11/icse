@@ -1,0 +1,11 @@
+{
+  "enabled": false,
+  "id": "notice-2027-01",
+  "tone": "info",
+  "message": "",
+  "linkText": "",
+  "linkUrl": "",
+  "startDate": "",
+  "endDate": "",
+  "dismissible": true
+}

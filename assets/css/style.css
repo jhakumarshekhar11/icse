@@ -1403,3 +1403,26 @@ html[data-theme="light"] .v-live { border-color: rgba(22, 163, 74, 0.38); backgr
 .card { content-visibility: auto; contain-intrinsic-size: auto 230px; }
 .hist { content-visibility: auto; contain-intrinsic-size: auto 96px; }
 .ambient { contain: layout style paint; }
+
+/* ---------- Admin-managed announcement banner ---------- */
+.site-banner-wrap { margin-top: 12px; }
+.site-banner {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px 14px; border-radius: 16px; border: 1px solid var(--line-hi);
+  background: rgba(59, 130, 246, 0.14); color: var(--strong); font-size: 0.9rem; line-height: 1.4;
+}
+.site-banner.sb-success { background: rgba(34, 197, 94, 0.14); border-color: rgba(74, 222, 128, 0.4); }
+.site-banner.sb-warn { background: rgba(245, 158, 11, 0.14); border-color: rgba(251, 191, 36, 0.4); }
+.site-banner.sb-urgent { background: rgba(239, 68, 68, 0.16); border-color: rgba(248, 113, 113, 0.45); }
+.site-banner .sb-msg { flex: 1 1 200px; }
+.site-banner .sb-link { font-weight: 600; color: inherit; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.site-banner .sb-close, .site-banner .sb-x {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px;
+  border: 0; background: transparent; color: inherit; font-size: 1.2rem; line-height: 1; cursor: pointer; opacity: 0.78;
+}
+.site-banner .sb-close:hover { opacity: 1; background: rgba(255, 255, 255, 0.12); }
+html[data-theme="light"] .site-banner { background: rgba(59, 130, 246, 0.1); }
+html[data-theme="light"] .site-banner.sb-success { background: rgba(34, 197, 94, 0.1); }
+html[data-theme="light"] .site-banner.sb-warn { background: rgba(245, 158, 11, 0.12); }
+html[data-theme="light"] .site-banner.sb-urgent { background: rgba(239, 68, 68, 0.12); }
+html[data-theme="light"] .site-banner .sb-close:hover { background: rgba(0, 0, 0, 0.08); }
