@@ -297,8 +297,69 @@
     return collapsed ? `<div class="glass tax-card an-setup"><details><summary>Setup steps</summary>${inner}</details></div>` : `<div class="glass tax-card an-setup">${inner}</div>`;
   }
 
+  /* ---------- Content insights (Firestore + catalog, works without GA4) ---------- */
+  function insightsData() {
+    const A = window.ADM_APP;
+    if (!A || !A.state || !A.state.data) return { alerts: [], demand: [] };
+    const R = (A.state.data.resources || []).filter((r) => !r.draft);
+    const alerts = R
+      .map((r) => {
+        const o = A.openTotal(r), d = A.dlTotal(r);
+        return { r, o, d, rate: o > 0 ? d / o : 0 };
+      })
+      .filter((x) => x.o >= 15 && x.rate < 0.15)
+      .sort((a, b) => a.rate - b.rate || b.o - a.o)
+      .slice(0, 12);
+
+    const bySub = new Map();
+    (A.state.data.subjects || []).forEach((s) => bySub.set(s.id, { s, papers: 0, opens: 0, dls: 0 }));
+    R.forEach((r) => {
+      if (!bySub.has(r.subject)) return;
+      const e = bySub.get(r.subject);
+      e.papers++; e.opens += A.openTotal(r); e.dls += A.dlTotal(r);
+    });
+    const demand = [...bySub.values()]
+      .filter((e) => e.papers > 0)
+      .map((e) => Object.assign(e, { perPaper: e.opens / e.papers }))
+      .sort((a, b) => b.perPaper - a.perPaper);
+    return { alerts, demand };
+  }
+
+  function insightsHtml() {
+    const A = window.ADM_APP;
+    if (!A || !A.state || !A.state.data || !(A.state.data.resources || []).length) return '';
+    const { alerts, demand } = insightsData();
+    const maxP = Math.max(1, ...demand.map((x) => x.perPaper));
+    return `<div class="glass tax-card an-insights" style="margin-top:16px">
+      <div class="tax-head">
+        <h2>Content Insights <span class="hint" style="font-weight:400">(live Firestore counts)</span></h2>
+        <button class="btn sm" id="anExportInsights" type="button">Export CSV</button>
+      </div>
+      <div class="an-grid2">
+        <div>
+          <h3 class="an-h3">High-view / low-download alerts (&ge;15 opens, &lt;15% DL)</h3>
+          ${alerts.length ? `<div class="act-list">${alerts.map((x) => `
+            <div class="act">
+              <i class="dot" style="--accent:#fbbf24"></i>
+              <div class="tx"><b>${esc(x.r.title)}</b><span>${x.o} opens · ${x.d} downloads (${(x.rate * 100).toFixed(1)}%)</span></div>
+              <button class="btn sm" type="button" data-an-edit="${esc(x.r.id)}">Edit</button>
+            </div>`).join('')}</div>` : '<p class="hint">No high-view / low-download anomalies right now.</p>'}
+        </div>
+        <div>
+          <h3 class="an-h3">Demand per paper by subject (avg. opens)</h3>
+          ${demand.length ? `<div class="an-list">${demand.slice(0, 12).map((x) => `
+            <div class="an-li">
+              <span class="an-li-n">${esc(x.s.name)} <span class="dim">(${x.papers} papers)</span></span>
+              <span class="an-li-b"><i style="width:${(x.perPaper / maxP * 100).toFixed(1)}%;background:${esc(x.s.accent || 'var(--an-blue)')}"></i></span>
+              <span class="an-li-v">${x.perPaper.toFixed(1)}</span>
+            </div>`).join('')}</div>` : '<p class="hint">No subject data yet.</p>'}
+        </div>
+      </div>
+    </div>`;
+  }
+
   /* ---------- main render ---------- */
-  function shell(inner) { host.innerHTML = inner; }
+  function shell(inner) { host.innerHTML = inner + insightsHtml(); }
 
   function render() {
     if (!configured) {
@@ -323,6 +384,7 @@
         <label class="sr" for="anRange">Time range</label>
         <select id="anRange">${RANGES.map((r) => `<option value="${r.id}"${r.id === rg.id ? ' selected' : ''}>${esc(r.label)}</option>`).join('')}</select>
         <button class="btn" id="anRefresh" type="button">Refresh</button>
+        <button class="btn" id="anExportDaily" type="button">Export CSV</button>
         <button class="btn" id="anOut" type="button">Disconnect</button>
         <span class="hint" id="anStamp" role="status"></span>
       </div>
@@ -511,6 +573,21 @@
     if (e.target.closest('#anConnect')) connect(false);
     else if (e.target.closest('#anRefresh')) load();
     else if (e.target.closest('#anOut')) { disconnect(''); toast('Disconnected from Google Analytics'); }
+    else if (e.target.closest('#anExportInsights')) {
+      const A = window.ADM_APP; if (!A) return;
+      const { demand } = insightsData();
+      A.downloadCsv('icse-subject-demand-' + A.today() + '.csv', ['Subject', 'Live Papers', 'Total Opens', 'Total Downloads', 'Opens per Paper'], demand.map((x) => [x.s.name, x.papers, x.opens, x.dls, x.perPaper.toFixed(2)]));
+    } else if (e.target.closest('#anExportDaily')) {
+      const A = window.ADM_APP; if (!A || !S.last || !S.last.out || !S.last.out.daily) { toast('Load Analytics data first.'); return; }
+      const pts = filled(S.last.out.daily, S.last.rg, 'activeUsers');
+      A.downloadCsv('icse-ga4-daily-' + A.today() + '.csv', ['Day', 'Visitors', 'Visits', 'Page Views'], pts.map((p) => [p.label, p.v, p.s, p.pv]));
+    } else {
+      const ed = e.target.closest('[data-an-edit]');
+      if (ed && window.ADM_APP) {
+        const r = window.ADM_APP.state.data.resources.find((x) => x.id === ed.dataset.anEdit);
+        if (r) window.ADM_APP.openEdit(r);
+      }
+    }
   });
   host.addEventListener('change', (e) => { if (e.target.id === 'anRange') { S.range = e.target.value; load(); } });
   // Hover, tap, and focus labels for the stacked bar and the live bars
@@ -533,7 +610,7 @@
 
   window.addEventListener('adm:tab', (e) => {
     S.active = e.detail === 'analytics';
-    if (S.active) { if (!host.innerHTML) render(); if (S.token && Date.now() < S.expiresAt) { if (!S.last && !S.loading) load(); else { liveTick(); startLive(); } } else autoConnect(); } else stopLive();
+    if (S.active) { render(); if (S.token && Date.now() < S.expiresAt) { if (!S.last && !S.loading) load(); else { liveTick(); startLive(); } } else autoConnect(); } else stopLive();
   });
   window.addEventListener('resize', () => { clearTimeout(S.resizeT); S.resizeT = setTimeout(() => { if (S.active && S.last) drawCharts(); }, 150); });
   // Redraw when the light or dark theme changes (the chart colours come from CSS variables)

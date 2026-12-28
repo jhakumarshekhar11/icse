@@ -148,5 +148,64 @@
     return { sha: c.sha, url: `https://github.com/${C.owner}/${C.repo}/commit/${c.sha}` };
   }
 
-  window.GH = { verify, signOut, readJson, fetchBlob, commit, history, undoLast, repoPath, fileToBase64, GhError };
+  async function readJsonFile(path, fallback = null) {
+    const p = `${R}/contents/${encPath(repoPath(path))}?ref=${enc(C.branch)}`;
+    let j;
+    try { j = await api(p); }
+    catch (e) { if (e && e.status === 404 && fallback !== undefined) return { data: fallback, sha: null }; throw e; }
+    const text = j.content ? b64ToText(j.content) : await api(p, { accept: 'application/vnd.github.raw+json' });
+    let data;
+    try { data = JSON.parse(text); } catch { throw new GhError(0, path + ' in the repository is not valid JSON. Fix it on GitHub first.'); }
+    return { data, sha: j.sha };
+  }
+
+  async function repoTree() {
+    const head = await headSha();
+    const hc = await api(`${R}/git/commits/${head}`);
+    const t = await api(`${R}/git/trees/${hc.tree.sha}?recursive=1`);
+    return { tree: Array.isArray(t.tree) ? t.tree : [], truncated: !!t.truncated, head };
+  }
+
+  async function commitDetails(sha) {
+    return api(`${R}/commits/${enc(sha)}`);
+  }
+
+  // Reverts a single commit by restoring only the files it touched (from its parent commit),
+  // leaving later unrelated commits intact. Always creates a NEW commit.
+  async function revertCommit(sha, onStep = () => {}) {
+    onStep('Reading commit details');
+    const c = await api(`${R}/commits/${enc(sha)}`);
+    const parentSha = c.parents && c.parents[0] && c.parents[0].sha;
+    if (!parentSha) throw new GhError(0, 'This commit has no parent to revert to.');
+    const files = Array.isArray(c.files) ? c.files : [];
+    if (!files.length) throw new GhError(0, 'This commit did not change any files.');
+    onStep('Reading parent file list');
+    const parentTree = await api(`${R}/git/trees/${enc(parentSha)}?recursive=1`);
+    const pMap = new Map((parentTree.tree || []).filter((e) => e.type === 'blob').map((e) => [e.path, e.sha]));
+    const entries = [];
+    for (const f of files) {
+      if (f.status === 'added') {
+        entries.push({ path: f.filename, mode: '100644', type: 'blob', sha: null });
+      } else if (f.status === 'renamed' && f.previous_filename) {
+        entries.push({ path: f.filename, mode: '100644', type: 'blob', sha: null });
+        const oldSha = pMap.get(f.previous_filename);
+        if (oldSha) entries.push({ path: f.previous_filename, mode: '100644', type: 'blob', sha: oldSha });
+      } else {
+        const oldSha = pMap.get(f.filename);
+        if (oldSha) entries.push({ path: f.filename, mode: '100644', type: 'blob', sha: oldSha });
+      }
+    }
+    if (!entries.length) throw new GhError(0, 'Could not build revert entries for this commit.');
+    onStep('Applying revert on latest branch');
+    const head = await headSha();
+    const headCommit = await api(`${R}/git/commits/${head}`);
+    const tree = await api(`${R}/git/trees`, { method: 'POST', body: { base_tree: headCommit.tree.sha, tree: entries } });
+    const first = String((c.commit && c.commit.message) || '').split('\n')[0].replace(C.commitPrefix, '').trim();
+    const msg = `${C.commitPrefix} Revert: ${first || sha.slice(0, 7)}`;
+    const nc = await api(`${R}/git/commits`, { method: 'POST', body: { message: msg, tree: tree.sha, parents: [head] } });
+    await api(`${R}/git/refs/heads/${encPath(C.branch)}`, { method: 'PATCH', body: { sha: nc.sha, force: false } });
+    return { sha: nc.sha, url: `https://github.com/${C.owner}/${C.repo}/commit/${nc.sha}`, files: files.map((f) => f.filename) };
+  }
+
+  window.GH = { verify, signOut, readJson, readJsonFile, repoTree, commitDetails, fetchBlob, commit, history, undoLast, revertCommit, repoPath, fileToBase64, GhError };
 })();

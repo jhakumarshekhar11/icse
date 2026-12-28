@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/css/style.css">
-  <link rel="stylesheet" href="/assets/css/admin.css?v=8">
+  <link rel="stylesheet" href="/assets/css/admin.css?v=9">
 </head>
 <body class="adm">
 
@@ -89,13 +89,17 @@
         <button class="btn theme-btn" id="themeBtn" type="button" aria-label="Switch to light mode" title="Switch to light mode"><svg class="ic i-sun"><use href="#i-sun"/></svg><svg class="ic i-moon"><use href="#i-moon"/></svg><span class="lb">Theme</span></button>
         <button class="btn" id="undoBtn" type="button" disabled aria-label="Undo last change" title="Undo last change"><svg class="ic"><use href="#i-undo"/></svg><span class="lb">Undo last change</span></button>
         <button class="btn" id="exportBtn" type="button" aria-label="Export JSON backup" title="Export JSON backup"><svg class="ic"><use href="#i-download"/></svg><span class="lb">Export JSON</span></button>
+        <button class="btn" id="exportCsvBtn" type="button" aria-label="Export filtered Library CSV" title="Export filtered Library CSV"><svg class="ic"><use href="#i-download"/></svg><span class="lb">Export CSV</span></button>
         <a class="btn" href="/" target="_blank" rel="noopener" aria-label="View site" title="View site"><svg class="ic"><use href="#i-read"/></svg><span class="lb">View site</span></a>
         <button class="btn" id="outBtn" type="button" aria-label="Sign out" title="Sign out"><svg class="ic"><use href="#i-logout"/></svg><span class="lb">Sign out</span></button>
       </div>
       <nav class="tabs" role="tablist" aria-label="Admin sections">
         <button role="tab" data-tab="upload" aria-selected="true">Upload</button>
         <button role="tab" data-tab="library" aria-selected="false">Library <span class="n" id="libCount">0</span></button>
+        <button role="tab" data-tab="coverage" aria-selected="false">Coverage</button>
+        <button role="tab" data-tab="health" aria-selected="false">Health</button>
         <button role="tab" data-tab="taxonomy" aria-selected="false">Subjects and types</button>
+        <button role="tab" data-tab="config" aria-selected="false">Config</button>
         <button role="tab" data-tab="activity" aria-selected="false">Activity</button>
         <button role="tab" data-tab="analytics" aria-selected="false">Analytics</button>
         <button role="tab" data-tab="arena" aria-selected="false">Arena</button>
@@ -119,7 +123,11 @@
         </div>
         <div class="lib-chips" id="libChips" role="group" aria-label="Quick maintenance filters">
           <button class="chip" type="button" data-quick="no-timer" aria-pressed="false">Missing timer <span class="n" data-qn="no-timer">0</span></button>
+          <button class="chip" type="button" data-quick="no-ms" aria-pressed="false">Missing msFrom <span class="n" data-qn="no-ms">0</span></button>
           <button class="chip" type="button" data-quick="no-code" aria-pressed="false">Missing codes <span class="n" data-qn="no-code">0</span></button>
+          <button class="chip" type="button" data-quick="no-desc" aria-pressed="false">Missing desc <span class="n" data-qn="no-desc">0</span></button>
+          <button class="chip" type="button" data-quick="low-tags" aria-pressed="false">Low tags <span class="n" data-qn="low-tags">0</span></button>
+          <button class="chip" type="button" data-quick="large-pdf" aria-pressed="false">Large PDFs <span class="n" data-qn="large-pdf">0</span></button>
           <button class="chip" type="button" data-quick="zero-opens" aria-pressed="false">Zero opens <span class="n" data-qn="zero-opens">0</span></button>
           <button class="chip" type="button" data-quick="draft" aria-pressed="false">Drafts <span class="n" data-qn="draft">0</span></button>
         </div>
@@ -135,6 +143,7 @@
         </div>
         <div class="bulk glass" id="bulkBar" hidden>
           <b id="bulkN"></b>
+          <button class="btn btn-primary" id="bulkPublish" type="button" hidden>Publish drafts</button>
           <button class="btn" id="bulkEdit" type="button"><svg class="ic"><use href="#i-edit"/></svg>Edit selected</button>
           <button class="btn danger" id="bulkDel" type="button"><svg class="ic"><use href="#i-trash"/></svg>Delete selected</button>
           <button class="btn" id="bulkClear" type="button">Clear selection</button>
@@ -160,6 +169,9 @@
         </div>
         <p class="hint" id="libHint"></p>
       </section>
+
+      <section id="tab-coverage" data-panel="coverage" hidden><div id="coverageHost"></div></section>
+      <section id="tab-health" data-panel="health" hidden><div id="healthHost"></div></section>
 
       <section id="tab-taxonomy" data-panel="taxonomy" hidden>
         <nav class="tax-jump" aria-label="Jump to section">
@@ -198,6 +210,7 @@
         </div>
       </section>
 
+      <section id="tab-config" data-panel="config" hidden><div id="configHost"></div></section>
       <section id="tab-activity" data-panel="activity" hidden>
         <div class="act-grid act-fb-grid">
           <div class="glass tax-card">
@@ -261,12 +274,13 @@
 <script defer src="/assets/js/theme.js"></script>
 <script defer src="/assets/js/exam.js"></script>
 <script defer src="/assets/js/admin-config.js"></script>
-<script defer src="/assets/js/admin-gh.js"></script>
+<script defer src="/assets/js/admin-gh.js?v=2"></script>
 <script defer src="/assets/js/viewer.js"></script>
 <script defer src="/assets/js/admin-keywords.js"></script>
-<script defer src="/assets/js/admin.js?v=3"></script>
-<script defer src="/assets/js/admin-analytics.js?v=2"></script>
-<script defer src="/assets/js/admin-arena.js?v=3"></script>
+<script defer src="/assets/js/admin.js?v=4"></script>
+<script defer src="/assets/js/admin-tools.js?v=1"></script>
+<script defer src="/assets/js/admin-analytics.js?v=3"></script>
+<script defer src="/assets/js/admin-arena.js?v=4"></script>
 <script defer src="/assets/js/to-top.js"></script>
 </body>
 </html>
