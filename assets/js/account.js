@@ -599,7 +599,7 @@
   }
 
   /* ---------- Admin button ---------- */
-  // Shown only while the admin's own Google account is signed in. It is a plain link to /admin: it does not sign
+  // Shown only while the admin's own Google account is signed in. It is a plain link to the unified admin portal: it does not sign
   // anyone in. The admin page still asks for its own GitHub token, so this button is a convenience, not a lock.
   // The admin's email is kept in firebase-config.js only as a SHA-256 hash, so it is not readable from the site.
   let adminBtn = null, adminFor = null;
@@ -619,7 +619,7 @@
     emit('account:admin', { isAdmin: adminFlag });
     if (!on) { if (adminBtn) { adminBtn.remove(); adminBtn = null; } return; }
     if (adminBtn || !navIn) return;
-    adminBtn = h('a', { class: 'pill admin-pill', href: '/admin/', title: 'Open the admin page (it asks for your GitHub token)', html: ICON.shield + '<span class="lbl">Admin</span>' });
+    adminBtn = h('a', { class: 'pill admin-pill', href: 'https://admin.shekharjha.tech/?board=icse', target: '_blank', rel: 'noopener', title: 'Open the unified admin portal (asks for your GitHub token)', html: ICON.shield + '<span class="lbl">Admin</span>' });
     (document.getElementById('navLinks') || navIn).appendChild(adminBtn);
   }
   async function renderAdmin() {
