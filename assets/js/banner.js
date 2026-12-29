@@ -1,4 +1,4 @@
-// Public announcement banner driven by /data/banner.json (edited in /admin#config).
+// Public announcement banner driven by /data/banner.json (edited in https://admin.shekharjha.tech/?board=icse&tab=config).
 (() => {
   'use strict';
   const KEY_PREFIX = 'icse:banner:dismissed:';
