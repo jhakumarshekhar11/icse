@@ -128,11 +128,36 @@
     return out;
   }
 
+  const isVerifyPending = () => !!(root.Account && root.Account.status && root.Account.status() === 'verify');
+  function ensureVerified(msg) {
+    if (!isVerifyPending()) return true;
+    toast(msg || 'Verify your email first. Open Account settings to resend the link.');
+    return false;
+  }
+  function verifyPromptHtml(msg, markerAttr, retryAttr) {
+    return `<div class="acc-empty" ${markerAttr}>
+      <p>${msg}</p>
+      <div class="acc-gate-acts" style="margin-top:12px">
+        <button class="btn btn-primary" type="button" data-open-verify-settings>Account settings</button>
+        <button class="btn" type="button" ${retryAttr}>Try again</button>
+      </div>
+    </div>`;
+  }
+
   async function authHeaders(json) {
     const A = root.Account;
     if (!A || !A.getToken) throw new Error('Please sign in first.');
+    if (isVerifyPending()) {
+      const err = new Error('Verify your email first to continue.');
+      err.status = 403;
+      throw err;
+    }
     const token = await A.getToken();
-    if (!token) throw new Error('Please sign in and verify your email first.');
+    if (!token) {
+      const err = new Error('Please sign in and verify your email first.');
+      err.status = 403;
+      throw err;
+    }
     const h = { Authorization: `Bearer ${token}` };
     if (json) h['Content-Type'] = 'application/json';
     return h;
@@ -740,7 +765,7 @@
     for (const id of ids) {
       const res = await fetch(`${DB_BASE}/leaderboards/${encodeURIComponent(id)}`, { headers, cache: 'no-store' });
       if (res.status === 404) break;
-      if (!res.ok) throw new Error(`Firestore ${res.status}`);
+      if (!res.ok) { const err = new Error(`Firestore ${res.status}`); err.status = res.status; throw err; }
       const part = fromFsDoc(await res.json());
       Object.assign(data, part);
       if (Object.keys(part).length < 950) break;
@@ -800,11 +825,19 @@
   };
   let lbSeq = 0;
 
+  function showLbVerifyPrompt() {
+    $('lbPodium').innerHTML = '';
+    $('lbMe').hidden = true;
+    $('lbBody').innerHTML = `<tr><td colspan="6">${verifyPromptHtml('Verify your email to view and join the leaderboards. Open the link we sent to your inbox, then try again.', 'data-verify-lb', 'data-retry-lb')}</td></tr>`;
+    $('lbBody').removeAttribute('aria-busy');
+  }
+
   async function loadLeaderboard(force) {
     const id = boardIdFor(lbBoard);
     const lbl = BOARD_LABEL[lbBoard] || 'All-Time';
     $('btnSyncLb').textContent = `Sync to ${lbl}`;
     $('lbMeta').textContent = `${boardLabel(lbBoard)} · Study XP = 50 per exam + 30 per duel win + 15 per duel played${lbBoard === 'global' ? ' + 10 per streak day' : ''}. Refreshes every few minutes.`;
+    if (isVerifyPending()) { showLbVerifyPrompt(); return; }
     $('lbBody').innerHTML = '<tr><td colspan="6" class="acc-empty">Loading leaderboard…</td></tr>';
     $('lbBody').setAttribute('aria-busy', 'true');
     const mine = ++lbSeq;   // switching tabs quickly must not let an older answer replace a newer one
@@ -813,18 +846,22 @@
       if (mine !== lbSeq) return;
       lbData = data;
       renderLeaderboard();
-    } catch {
+    } catch (err) {
       if (mine !== lbSeq) return;
+      if (err && err.status === 403) { showLbVerifyPrompt(); return; }
       $('lbMe').hidden = true;
-      $('lbBody').innerHTML = '<tr><td colspan="6" class="acc-empty">Could not load the leaderboard. Check your connection and that your email is verified. <button class="btn" type="button" data-retry-lb>Try again</button></td></tr>';
+      $('lbBody').innerHTML = '<tr><td colspan="6" class="acc-empty">Could not load the leaderboard. Check your connection and try again. <button class="btn" type="button" data-retry-lb>Try again</button></td></tr>';
     } finally { if (mine === lbSeq) $('lbBody').removeAttribute('aria-busy'); }
   }
 
   async function syncMyLeaderboard() {
+    if (!ensureVerified('Verify your email first to sync to the leaderboards.')) return;
     const nick = requireNick();
     if (!nick) return;
     if (!root.Account || !root.Account.syncLeaderboards) { toast('Account sync not ready yet.'); return; }
     const res = await root.Account.syncLeaderboards({ periods: [lbBoard] });
+    if (res && res.reason === 'verify') { toast('Verify your email first to sync to the leaderboards.'); return; }
+    if (res && res.reason === 'signed-out') { toast('Please sign in first.'); return; }
     if (res && res.failed) { toast('Sync failed. Check your connection and try again.'); return; }
     if (res && res.synced > 0) {
       await loadLeaderboard(true);
@@ -865,7 +902,7 @@
       LS.set(K.lobbyCache, { t: Date.now(), v: {} });
       return {};
     }
-    if (!res.ok) throw new Error(`Firestore ${res.status}`);
+    if (!res.ok) { const err = new Error(`Firestore ${res.status}`); err.status = res.status; throw err; }
     const data = fromFsDoc(await res.json());
     LS.set(K.lobbyCache, { t: Date.now(), v: data });
     return data;
@@ -948,13 +985,19 @@
     el.querySelectorAll('[data-claim-duel]').forEach((b) => b.addEventListener('click', () => claimDuelByCode(b.dataset.claimDuel)));
   }
 
+  function showLobbyVerifyPrompt() {
+    $('strangerLobbyList').innerHTML = verifyPromptHtml('Verify your email to browse and accept stranger duels. Open the link we sent to your inbox, then try again.', 'data-verify-lobby', 'data-retry-lobby');
+  }
+
   async function loadLobby(force) {
+    if (isVerifyPending()) { showLobbyVerifyPrompt(); return; }
     $('strangerLobbyList').innerHTML = '<p class="acc-empty">Loading open stranger challenges…</p>';
     try {
       lobbyData = await fetchLobby(force);
       renderLobby();
-    } catch {
-      $('strangerLobbyList').innerHTML = '<p class="acc-empty">Could not load the lobby. Check your connection and that your email is verified. <button class="btn" type="button" data-retry-lobby>Try again</button></p>';
+    } catch (err) {
+      if (err && err.status === 403) { showLobbyVerifyPrompt(); return; }
+      $('strangerLobbyList').innerHTML = '<p class="acc-empty">Could not load the lobby. Check your connection and try again. <button class="btn" type="button" data-retry-lobby>Try again</button></p>';
     }
   }
 
@@ -982,6 +1025,7 @@
 
   // Picks up results and expired locks for your unfinished duels
   async function refreshMyDuels() {
+    if (isVerifyPending()) return;
     const me = root.Account && root.Account.uid ? root.Account.uid() : null;
     const list = (LS.get(K.duels, []) || []).filter((d) => d.status !== 'done').slice(0, 5);
     for (const item of list) {
@@ -1044,8 +1088,19 @@
     const headers = await authHeaders(false);
     const res = await fetch(`${DB_BASE}/duels/${encodeURIComponent(code)}`, { headers, cache: 'no-store' });
     if (res.status === 404) return null;
-    if (!res.ok) throw new Error(`Firestore ${res.status}`);
+    if (!res.ok) { const err = new Error(`Firestore ${res.status}`); err.status = res.status; throw err; }
     return fromFsDoc(await res.json());
+  }
+
+  function showDuelVerifyPrompt(box, code) {
+    box.hidden = false;
+    box.innerHTML = verifyPromptHtml(
+      `Verify your email to view duel <strong>${esc(code.toUpperCase())}</strong>. Open the link we sent to your inbox, then come back and try again.`,
+      `data-verify-duel="${esc(code)}"`,
+      'data-duel-retry'
+    );
+    const rb = box.querySelector('[data-duel-retry]');
+    if (rb) rb.addEventListener('click', () => openDuel(code));
   }
 
   // accepts a code, or a whole pasted link such as https://…/acc/?duel=m25k9x
@@ -1059,6 +1114,10 @@
     if (!/^[a-z0-9]{6,10}$/.test(code)) { toast('Enter a duel code (6 to 10 letters and numbers) or paste the duel link.'); return; }
     setTab('duels');
     const box = $('duelFocus');
+    if (isVerifyPending()) {
+      showDuelVerifyPrompt(box, code);
+      return;
+    }
     box.hidden = false;
     box.innerHTML = '<p class="acc-empty">Loading duel…</p>';
     try {
@@ -1076,12 +1135,17 @@
       if (/[?&]duel=/.test(location.search)) { try { history.replaceState(null, '', location.pathname + '#duels'); } catch { /* ignore */ } }
       box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       const ttl = $('duelFocusTitle'); if (ttl) ttl.focus({ preventScroll: true });
-    } catch {
+    } catch (err) {
+      if (err && err.status === 403) {
+        showDuelVerifyPrompt(box, code);
+        return;
+      }
       box.innerHTML = '<p class="acc-empty">Could not load this duel right now. Check your connection and try again.</p>';
     }
   }
 
   async function claimDuelByCode(code) {
+    if (!ensureVerified('Verify your email first to accept a duel.')) return;
     const nick = requireNick();
     if (!nick) return;
     const uid = root.Account && root.Account.uid ? root.Account.uid() : null;
@@ -1109,6 +1173,7 @@
           fields: { status: toFsVal('claimed'), oUid: toFsVal(uid), oName: toFsVal(nick), claimedAt: toFsVal(now) }
         })
       });
+      if (res.status === 403) { toast('Verify your email first to accept a duel.'); return; }
       if (!res.ok) {
         toast('Could not lock duel—someone else may have claimed it first.');
         loadLobby(true);
@@ -1122,11 +1187,12 @@
       renderDuelFocus();
       toast('Duel locked to you for 4 hours! Start the timed paper whenever ready.');
     } catch (e) {
-      toast(e.message || 'Could not claim duel.');
+      toast(e && e.status === 403 ? 'Verify your email first to accept a duel.' : (e.message || 'Could not claim duel.'));
     }
   }
 
   async function releaseDuelClaim(code, d) {
+    if (!ensureVerified('Verify your email first to release this lock.')) return;
     try {
       const headers = await authHeaders(true);
       const mask = ['status', 'oUid', 'oName', 'claimedAt'].map((f) => `updateMask.fieldPaths=${f}`).join('&');
@@ -1137,6 +1203,7 @@
           fields: { status: toFsVal('open'), oUid: toFsVal(null), oName: toFsVal(''), claimedAt: toFsVal(0) }
         })
       });
+      if (res.status === 403) { toast('Verify your email first to release this lock.'); return; }
       if (!res.ok) { toast('Could not release lock.'); return; }
       activeDuel = Object.assign({}, d, { status: 'open', oUid: null, oName: '', claimedAt: 0 });
       rememberDuel(code, activeDuel);
@@ -1144,7 +1211,7 @@
       renderDuelFocus();
       toast('Lock released.');
     } catch (e) {
-      toast(e.message || 'Could not release lock.');
+      toast(e && e.status === 403 ? 'Verify your email first to release this lock.' : (e.message || 'Could not release lock.'));
     }
   }
 
@@ -1287,9 +1354,11 @@
   }
 
   async function deleteDuel(code) {
+    if (!ensureVerified('Verify your email first to delete a duel.')) return;
     try {
       const headers = await authHeaders(false);
       const res = await fetch(`${DB_BASE}/duels/${encodeURIComponent(code)}`, { method: 'DELETE', headers });
+      if (res.status === 403) { toast('Could not delete duel. Verify your email and try again.'); return; }
       if (!res.ok) {
         toast('Could not delete duel. It may already be completed.');
         return;
@@ -1306,11 +1375,12 @@
       renderAccount();
       toast(`Duel ${code.toUpperCase()} deleted.`);
     } catch (e) {
-      toast(e.message || 'Could not delete duel.');
+      toast(e && e.status === 403 ? 'Verify your email first to delete a duel.' : (e.message || 'Could not delete duel.'));
     }
   }
 
   async function completeDuel(code, d, attempt) {
+    if (!ensureVerified('Verify your email first to submit your duel score.')) return;
     const nick = requireNick();
     if (!nick) return;
     const uid = root.Account && root.Account.uid ? root.Account.uid() : null;
@@ -1329,6 +1399,7 @@
           fields: { status: toFsVal('done'), oUid: toFsVal(uid), oName: toFsVal(nick), oScore: toFsVal(oScore), oMs: toFsVal(oMs) }
         })
       });
+      if (res.status === 403) { toast('Verify your email first to submit your duel score.'); return; }
       if (!res.ok) { toast('Could not submit duel score.'); return; }
       removeFromLobby(code).catch(() => {});
       activeDuel = Object.assign({}, d, { status: 'done', oUid: uid, oName: nick, oScore, oMs });
@@ -1336,7 +1407,7 @@
       renderDuelFocus();
       toast('Duel completed! Your XP and duel win are auto-syncing to the leaderboards.');
     } catch (e) {
-      toast(e.message || 'Could not submit duel score.');
+      toast(e && e.status === 403 ? 'Verify your email first to submit your duel score.' : (e.message || 'Could not submit duel score.'));
     }
   }
 
@@ -1358,6 +1429,7 @@
   });
 
   async function createDuel() {
+    if (!ensureVerified('Verify your email first to create a duel.')) return;
     const uid = root.Account && root.Account.uid ? root.Account.uid() : null;
     if (!uid) { toast('Account still connecting—try again.'); return; }
 
@@ -1388,8 +1460,12 @@
         headers,
         body: JSON.stringify({ fields: Object.fromEntries(Object.entries(payload).map(([k, v]) => [k, toFsVal(v)])) })
       });
+      if (res.status === 403) {
+        toast('Verify your email first to create a duel.');
+        return;
+      }
       if (!res.ok) {
-        toast('Could not create the duel. Check your connection and that your email is verified, then try again.');
+        toast('Could not create the duel. Check your connection and try again.');
         return;
       }
       let listed = true;
@@ -1418,7 +1494,7 @@
       }
       toast(isPublic ? 'Duel created & posted to the Stranger Lobby!' : 'Private duel created! Share the link with a friend.');
     } catch (err) {
-      toast(err.message || 'Could not create duel.');
+      toast(err && err.status === 403 ? 'Verify your email first to create a duel.' : (err.message || 'Could not create duel.'));
     }
   }
 
@@ -1448,8 +1524,17 @@
   }
 
   $('btnRefreshDuels').addEventListener('click', async () => {
+    if (!ensureVerified('Verify your email first to refresh your duels.')) return;
     await refreshMyDuels();
     toast('Active duels refreshed.');
+  });
+
+  // Delegated click handler for all inline verify-email prompts (duel focus, leaderboard, lobby)
+  const hubEl = $('hubContent');
+  if (hubEl) hubEl.addEventListener('click', (e) => {
+    if (e.target.closest('[data-open-verify-settings]') && root.Account && root.Account.openSettings) {
+      root.Account.openSettings();
+    }
   });
 
   /* ---------- Boot ---------- */
@@ -1466,7 +1551,18 @@
   };
   root.addEventListener('account:state', syncGate);
   root.addEventListener('account:status', (e) => {
-    if (e.detail && e.detail.status) syncStatusBadge(e.detail.status);
+    const st = e.detail && e.detail.status;
+    if (!st) return;
+    syncStatusBadge(st);
+    const vn = $('verifyNote');
+    if (vn) vn.hidden = st !== 'verify';
+    if (st === 'syncing' || st === 'synced') {
+      const box = $('duelFocus');
+      const vEl = box && !box.hidden && box.querySelector('[data-verify-duel]');
+      if (vEl && vEl.dataset.verifyDuel) openDuel(vEl.dataset.verifyDuel);
+      if (document.querySelector('[data-verify-lb]')) loadLeaderboard(true);
+      if (document.querySelector('[data-verify-lobby]')) loadLobby(true);
+    }
   });
   root.addEventListener('account:data', () => { renderAccount(); renderMyDuels(); });
   root.addEventListener('exam:history', renderAccount);
