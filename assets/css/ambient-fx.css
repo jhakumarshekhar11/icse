@@ -1,0 +1,305 @@
+/* Futuristic Living Background System — Shared across Admin, ICSE, ISC & CBSE.
+   Combines:
+   1. Living breathing Aurora Orbs (Dark & Light)
+   2. Architectural Micro-Dot Matrix + Cursor-Lit Glow Layer
+   3. Concentric Orbital Telemetry Rings & Faint Radar Sweep (SVG)
+   4. Neural Constellation Mesh (<canvas>, injected by ambient-fx.js)
+   5. Radial Energy Pulse Wave on board/theme switch
+   6. Subtle Glass Sheen & Glowing Border Highlight on active cards/modals */
+
+:root {
+  --fx-rgb: var(--glow-rgb, 226, 232, 240);
+  --fx-mx: 50vw;
+  --fx-my: 30vh;
+  --fx-active: 0;
+  --fx-dot-a: 0.14;
+  --fx-dot-hi-a: 0.48;
+  --fx-ring-a: 0.16;
+  --fx-ring-hi-a: 0.34;
+  --fx-sweep-a: 0.13;
+  --fx-orb-mul: 1;
+}
+
+/* Explicit Light mode palette so ICSE/ISC/CBSE stay crisp & alive instead of dead flat */
+html[data-theme="light"] {
+  --fx-rgb: var(--glow-rgb, 51, 65, 85);
+  --fx-dot-a: 0.11;
+  --fx-dot-hi-a: 0.34;
+  --fx-ring-a: 0.11;
+  --fx-ring-hi-a: 0.24;
+  --fx-sweep-a: 0.075;
+  --fx-orb-mul: 0.62;
+}
+
+/* Keep .ambient strictly behind UI and GPU-contained */
+.ambient {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  contain: layout style paint;
+  isolation: isolate;
+}
+
+/* ---------- 1. Living Breathing Aurora Orbs ---------- */
+.ambient .orb,
+html[data-theme="light"] .ambient .orb {
+  display: block !important;
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(92px);
+  background: radial-gradient(circle at 40% 40%, rgba(var(--fx-rgb), 0.95), rgba(var(--fx-rgb), 0.25) 55%, transparent 72%);
+  will-change: transform, opacity;
+  transition: background 450ms ease, opacity 350ms ease;
+}
+.ambient .orb.o1 {
+  width: min(74vw, 980px);
+  height: min(44vh, 460px);
+  left: 50%;
+  top: -18vh;
+  transform: translateX(-50%);
+  opacity: calc(0.28 * var(--fx-orb-mul));
+  animation: fxOrbDrift1 22s ease-in-out infinite alternate;
+}
+.ambient .orb.o2 {
+  width: min(44vw, 620px);
+  height: min(44vw, 620px);
+  right: -14vw;
+  top: 34vh;
+  opacity: calc(0.18 * var(--fx-orb-mul));
+  animation: fxOrbDrift2 27s ease-in-out infinite alternate;
+}
+.ambient .orb.o3 {
+  width: min(40vw, 560px);
+  height: min(40vw, 560px);
+  left: -12vw;
+  bottom: -14vh;
+  top: auto;
+  opacity: calc(0.16 * var(--fx-orb-mul));
+  animation: fxOrbDrift3 24s ease-in-out infinite alternate;
+}
+
+@keyframes fxOrbDrift1 {
+  0%   { transform: translate(-54%, 0) scale(1); }
+  50%  { transform: translate(-45%, 4vh) scale(1.09, 0.94); }
+  100% { transform: translate(-52%, -2vh) scale(1.03, 1.08); }
+}
+@keyframes fxOrbDrift2 {
+  0%   { transform: translate(0, 0) scale(1); }
+  50%  { transform: translate(-6vw, 6vh) scale(1.12); }
+  100% { transform: translate(-2vw, -5vh) scale(0.95); }
+}
+@keyframes fxOrbDrift3 {
+  0%   { transform: translate(0, 0) scale(1); }
+  50%  { transform: translate(7vw, -5vh) scale(1.1); }
+  100% { transform: translate(3vw, 2vh) scale(0.96); }
+}
+
+/* ---------- 2. Architectural Micro-Dot Matrix + Cursor Reveal ---------- */
+.amb-grid {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(var(--fx-rgb), var(--fx-dot-a)) 1.15px, transparent 1.15px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(ellipse 88% 76% at 50% 42%, #000 32%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 88% 76% at 50% 42%, #000 32%, transparent 100%);
+}
+.amb-grid-hi {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(var(--fx-rgb), var(--fx-dot-hi-a)) 1.5px, transparent 1.5px);
+  background-size: 28px 28px;
+  opacity: var(--fx-active);
+  transition: opacity 420ms ease;
+  mask-image: radial-gradient(290px circle at var(--fx-mx) var(--fx-my), #000 0%, rgba(0, 0, 0, 0.45) 45%, transparent 78%);
+  -webkit-mask-image: radial-gradient(290px circle at var(--fx-mx) var(--fx-my), #000 0%, rgba(0, 0, 0, 0.45) 45%, transparent 78%);
+}
+.amb-spotlight {
+  position: absolute;
+  inset: 0;
+  opacity: var(--fx-active);
+  transition: opacity 420ms ease;
+  background: radial-gradient(460px circle at var(--fx-mx) var(--fx-my), rgba(var(--fx-rgb), 0.14), transparent 68%);
+}
+html[data-theme="light"] .amb-spotlight {
+  background: radial-gradient(440px circle at var(--fx-mx) var(--fx-my), rgba(var(--fx-rgb), 0.085), transparent 68%);
+}
+
+/* ---------- 3. Orbital Telemetry Rings & Radar Sweep ---------- */
+.amb-orbital {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: min(116vmax, 1280px);
+  height: min(116vmax, 1280px);
+  transform: translate(-50%, -50%);
+  opacity: 0.92;
+}
+.amb-orbital svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.amb-ring-static {
+  fill: none;
+  stroke: rgba(var(--fx-rgb), calc(var(--fx-ring-a) * 0.65));
+  stroke-width: 1;
+}
+.amb-ring-dash {
+  fill: none;
+  stroke: rgba(var(--fx-rgb), var(--fx-ring-a));
+  stroke-width: 1.1;
+  transform-origin: 50% 50%;
+}
+.amb-ring-arc {
+  fill: none;
+  stroke: rgba(var(--fx-rgb), var(--fx-ring-hi-a));
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  transform-origin: 50% 50%;
+}
+.amb-orbit-cw { animation: fxSpinCW 68s linear infinite; transform-origin: 500px 500px; }
+.amb-orbit-ccw { animation: fxSpinCCW 52s linear infinite; transform-origin: 500px 500px; }
+.amb-orbit-fast { animation: fxSpinCW 32s linear infinite; transform-origin: 500px 500px; }
+.amb-orbit-dot {
+  fill: rgb(var(--fx-rgb));
+  opacity: 0.72;
+}
+html[data-theme="light"] .amb-orbit-dot { opacity: 0.55; }
+
+.amb-radar {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: min(86vmax, 900px);
+  height: min(86vmax, 900px);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 295deg,
+    rgba(var(--fx-rgb), var(--fx-sweep-a)) 348deg,
+    rgba(var(--fx-rgb), calc(var(--fx-sweep-a) * 1.45)) 359deg,
+    transparent 360deg
+  );
+  mask-image: radial-gradient(circle, transparent 18%, #000 38%, rgba(0, 0, 0, 0.55) 56%, transparent 71%);
+  -webkit-mask-image: radial-gradient(circle, transparent 18%, #000 38%, rgba(0, 0, 0, 0.55) 56%, transparent 71%);
+  animation: fxRadarSpin 14s linear infinite;
+}
+
+@keyframes fxSpinCW { to { transform: rotate(360deg); } }
+@keyframes fxSpinCCW { to { transform: rotate(-360deg); } }
+@keyframes fxRadarSpin {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to   { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+/* ---------- 4. Neural Constellation Canvas ---------- */
+.amb-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ---------- 5. Radial Energy Pulse Wave (board / theme switch) ---------- */
+.amb-pulse {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 40vmax;
+  height: 40vmax;
+  border-radius: 50%;
+  transform: translate(-50%, -50%) scale(0.12);
+  border: 2px solid rgba(var(--fx-rgb), 0.72);
+  box-shadow:
+    0 0 60px rgba(var(--fx-rgb), 0.36),
+    inset 0 0 60px rgba(var(--fx-rgb), 0.22);
+  opacity: 0;
+  pointer-events: none;
+}
+.amb-pulse.is-go {
+  animation: fxPulseWave 920ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes fxPulseWave {
+  0%   { transform: translate(-50%, -50%) scale(0.1); opacity: 0.92; }
+  70%  { opacity: 0.28; }
+  100% { transform: translate(-50%, -50%) scale(3.4); opacity: 0; }
+}
+
+/* ---------- 6. Subtle Glass Sheen & Crisp Glowing Border Highlight ---------- */
+.login-card,
+.picker-card,
+.adm-bar,
+.dlg-card,
+.card.gh,
+.subj.gh {
+  position: relative;
+}
+.login-card::after,
+.adm-bar::after,
+.dlg-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 18%,
+    rgba(var(--fx-rgb), 0.28) 44%,
+    rgba(255, 255, 255, 0.42) 50%,
+    rgba(var(--fx-rgb), 0.28) 56%,
+    transparent 82%
+  );
+  background-size: 260% 100%;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0.58;
+  animation: fxSheen 9.5s ease-in-out infinite;
+}
+html[data-theme="light"] .login-card::after,
+html[data-theme="light"] .adm-bar::after,
+html[data-theme="light"] .dlg-card::after {
+  opacity: 0.42;
+}
+@keyframes fxSheen {
+  0%, 100% { background-position: 140% 0; }
+  50%      { background-position: -40% 0; }
+}
+
+/* Keep sticky/positioned content cleanly above .ambient */
+.page { position: relative; z-index: 1; }
+
+/* Respect Reduced Motion cleanly */
+@media (prefers-reduced-motion: reduce) {
+  .ambient .orb,
+  .amb-orbit-cw,
+  .amb-orbit-ccw,
+  .amb-orbit-fast,
+  .amb-radar,
+  .amb-pulse,
+  .login-card::after,
+  .adm-bar::after,
+  .dlg-card::after {
+    animation: none !important;
+  }
+  .amb-grid-hi,
+  .amb-spotlight {
+    display: none;
+  }
+}
+
+/* Small-mobile GPU tuning: softer blur & fewer distractions */
+@media (max-width: 640px) {
+  .ambient .orb { filter: blur(68px); }
+  .amb-orbital { width: 140vmax; height: 140vmax; opacity: 0.72; }
+  .amb-radar { width: 110vmax; height: 110vmax; opacity: 0.7; }
+  .amb-grid { background-size: 24px 24px; }
+  .amb-grid-hi { background-size: 24px 24px; }
+}
