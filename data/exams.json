@@ -1,5 +1,5 @@
 {
-  "title": "ICSE Class X Board Exams 2027",
+  "title": "ICSE 2027",
   "label": "Exams begin on",
   "date": "2027-02-15",
   "time": "10:00",
@@ -29,7 +29,9 @@
       "subject": "English Language",
       "detail": "ENGLISH Paper 1",
       "show": true,
-      "siteSubjects": ["englishlang"]
+      "siteSubjects": [
+        "englishlang"
+      ]
     },
     {
       "date": "2027-02-16",
@@ -50,7 +52,9 @@
       "subject": "Literature in English",
       "detail": "ENGLISH Paper 2",
       "show": true,
-      "siteSubjects": ["englishlit"]
+      "siteSubjects": [
+        "englishlit"
+      ]
     },
     {
       "date": "2027-02-22",
@@ -61,7 +65,9 @@
       "subject": "Mathematics",
       "detail": "",
       "show": true,
-      "siteSubjects": ["maths"]
+      "siteSubjects": [
+        "maths"
+      ]
     },
     {
       "date": "2027-02-23",
@@ -82,7 +88,9 @@
       "subject": "Group III – Elective (Section B)",
       "detail": "8 subjects",
       "show": true,
-      "siteSubjects": ["robotics-ai"],
+      "siteSubjects": [
+        "robotics-ai"
+      ],
       "groups": [
         {
           "label": "2 hrs.",
@@ -108,7 +116,9 @@
       "subject": "History & Civics",
       "detail": "H.C.G. Paper 1",
       "show": true,
-      "siteSubjects": ["history"]
+      "siteSubjects": [
+        "history"
+      ]
     },
     {
       "date": "2027-03-01",
@@ -119,7 +129,9 @@
       "subject": "Geography",
       "detail": "H.C.G. Paper 2",
       "show": true,
-      "siteSubjects": ["geography"]
+      "siteSubjects": [
+        "geography"
+      ]
     },
     {
       "date": "2027-03-02",
@@ -140,7 +152,9 @@
       "subject": "Hindi",
       "detail": "",
       "show": true,
-      "siteSubjects": ["hindi"]
+      "siteSubjects": [
+        "hindi"
+      ]
     },
     {
       "date": "2027-03-08",
@@ -151,7 +165,9 @@
       "subject": "Physics",
       "detail": "SCIENCE Paper 1",
       "show": true,
-      "siteSubjects": ["physics"]
+      "siteSubjects": [
+        "physics"
+      ]
     },
     {
       "date": "2027-03-12",
@@ -162,7 +178,9 @@
       "subject": "Chemistry",
       "detail": "SCIENCE Paper 2",
       "show": true,
-      "siteSubjects": ["chemistry"]
+      "siteSubjects": [
+        "chemistry"
+      ]
     },
     {
       "date": "2027-03-15",
@@ -173,7 +191,9 @@
       "subject": "Biology",
       "detail": "SCIENCE Paper 3",
       "show": true,
-      "siteSubjects": ["biology"]
+      "siteSubjects": [
+        "biology"
+      ]
     },
     {
       "date": "2027-03-16",
@@ -194,7 +214,11 @@
       "subject": "Group III – Elective (Section A)",
       "detail": "19 subjects + Tech Drawing",
       "show": true,
-      "siteSubjects": ["computer", "economics", "physical-education"],
+      "siteSubjects": [
+        "computer",
+        "economics",
+        "physical-education"
+      ],
       "groups": [
         {
           "label": "2 hrs.",
@@ -294,7 +318,9 @@
       "subject": "Commercial Studies",
       "detail": "Group II Elective",
       "show": true,
-      "siteSubjects": ["commercialstudies"]
+      "siteSubjects": [
+        "commercialstudies"
+      ]
     },
     {
       "date": "2027-03-31",
