@@ -1183,7 +1183,9 @@
   }
   async function syncLeaderboards(opts) {
     if (lbSyncing) return lbSyncing;
-    if (!user || needsVerify(user) || !FBCFG.projectId) return { synced: 0, skipped: 4 };
+    if (!user) return { synced: 0, skipped: 4, reason: 'signed-out' };
+    if (needsVerify(user)) return { synced: 0, skipped: 4, reason: 'verify' };
+    if (!FBCFG.projectId) return { synced: 0, skipped: 4, reason: 'unconfigured' };
     const nick = LS.get(K.nick) || '';
     if (!LB_NICK_RE.test(nick)) return { synced: 0, skipped: 4, reason: 'no-nick' };
 
