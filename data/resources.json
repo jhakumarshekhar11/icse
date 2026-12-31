@@ -6105,7 +6105,7 @@
       "pages": 5,
       "size_kb": 208,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "PYQ of History & Civics 2019. Covers high court, prime minister, national movement and council of ministers.",
       "tags": [
@@ -6116,7 +6116,8 @@
         "lok sabha",
         "supreme court"
       ],
-      "minutes": 120
+      "minutes": 120,
+      "marks": 80
     },
     {
       "id": "geography-2019-previous-year-paper",
