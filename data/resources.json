@@ -2691,7 +2691,7 @@
       "pages": 8,
       "size_kb": 237,
       "added": "2026-10-14",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Economic Applications.",
       "tags": [
@@ -2709,7 +2709,8 @@
         "competency based"
       ],
       "minutes": 120,
-      "marks": 100
+      "marks": 100,
+      "msFrom": 0
     },
     {
       "id": "commercialstudies-2023-specimen-paper",
