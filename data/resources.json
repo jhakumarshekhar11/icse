@@ -2472,7 +2472,7 @@
       "pages": 12,
       "size_kb": 824,
       "added": "2026-10-13",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Mathematics 2024",
       "tags": [
@@ -2489,8 +2489,9 @@
         "number",
         "company"
       ],
-      "minutes": 150,
-      "marks": 80
+      "minutes": 180,
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "geography-2027-map",
