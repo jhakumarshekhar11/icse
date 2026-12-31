@@ -1366,7 +1366,7 @@
       "pages": 12,
       "size_kb": 391,
       "added": "2026-10-13",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Physics 2023",
       "tags": [
@@ -1384,7 +1384,8 @@
         "current"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "physics-2025-specimen-paper",
