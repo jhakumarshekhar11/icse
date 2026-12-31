@@ -1438,7 +1438,7 @@
       "pages": 13,
       "size_kb": 293,
       "added": "2026-10-13",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Physics 2024",
       "tags": [
@@ -1456,7 +1456,8 @@
         "temperature"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "physics-2026-specimen-paper",
