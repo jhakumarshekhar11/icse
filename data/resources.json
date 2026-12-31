@@ -6380,7 +6380,7 @@
       "pages": 8,
       "size_kb": 331,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Chemistry 2019. Covers nitric acid, ammonia, hydrogen chloride and sulphuric acid.",
       "tags": [
@@ -6390,7 +6390,9 @@
         "sulphuric acid",
         "periodic table",
         "covalent compounds"
-      ]
+      ],
+      "minutes": 120,
+      "marks": 80
     },
     {
       "id": "commercialstudies-2019-specimen-paper",
