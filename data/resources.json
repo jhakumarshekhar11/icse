@@ -1758,7 +1758,7 @@
       "pages": 20,
       "size_kb": 875,
       "added": "2026-10-13",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Chemistry 2026",
       "tags": [
@@ -1776,7 +1776,8 @@
         "oxide"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "chemistry-2027-specimen-paper",
