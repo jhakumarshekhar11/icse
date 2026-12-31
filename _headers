@@ -17,6 +17,9 @@
 /assets/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=86400
 
+/data/banner.json
+  Cache-Control: no-store
+
 /data/*
   Cache-Control: public, max-age=300, stale-while-revalidate=3600
 
