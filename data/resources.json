@@ -469,7 +469,7 @@
       "pages": 8,
       "size_kb": 317,
       "added": "2026-10-11",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "rev": 2,
       "description": "Specimen Paper of English Language 2023",
@@ -480,7 +480,8 @@
         "paper"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "englishlang-2025-specimen-paper",
