@@ -6374,7 +6374,7 @@
       "pages": 10,
       "size_kb": 539,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Biology 2019. Covers chromosomes, reproductive system and cell division.",
       "tags": [
@@ -6385,7 +6385,8 @@
         "follow",
         "study"
       ],
-      "minutes": 120
+      "minutes": 120,
+      "msFrom": 0
     },
     {
       "id": "chemistry-2019-specimen-paper",
