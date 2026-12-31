@@ -1,13 +1,13 @@
 {
   "enabled": false,
-  "id": "notice-2027-01",
-  "tone": "info",
-  "message": "2 days to go for New Year, Give Your Best!",
+  "id": "notice-2027-02",
+  "tone": "success",
+  "message": "Happy New Year! I Hope You Succeed in ICSE 2027! Thanks for the support",
   "linkText": "",
   "linkUrl": "",
-  "startDate": "2026-12-29",
-  "startTime": "",
+  "startDate": "2026-12-31",
+  "startTime": "00:00",
   "endDate": "2027-01-01",
-  "endTime": "",
+  "endTime": "23:59",
   "dismissible": true
 }
