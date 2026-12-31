@@ -231,16 +231,11 @@ html[data-theme="light"] .amb-orbit-dot { opacity: 0.55; }
 }
 
 /* ---------- 6. Subtle Glass Sheen & Crisp Glowing Border Highlight ---------- */
-.login-card,
-.picker-card,
-.adm-bar,
 .dlg-card,
 .card.gh,
 .subj.gh {
   position: relative;
 }
-.login-card::after,
-.adm-bar::after,
 .dlg-card::after {
   content: "";
   position: absolute;
