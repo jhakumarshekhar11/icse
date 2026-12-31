@@ -200,6 +200,45 @@
   let activeDuelCode = '';
   let pendingDuelCode = new URLSearchParams(location.search).get('duel') || '';
   let bootedSignedIn = false;
+  let activeTabName = 'account';
+
+  const MAX_WATCH_DUELS = 10;
+  let lbWatchPeriod = '';
+  let lbShardUnsubs = new Map();   // shardId -> unsub()
+  let lbShardData = {};            // shardId -> raw doc data (only while live-attached)
+  let lbPrevXp = new Map();        // uid -> last rendered xp for flash highlight
+  let lbLiveState = 'idle';        // 'idle' | 'live' | 'reconnecting' | 'error'
+  let lbUpdatedAt = 0;
+  let lbFlashTimer = 0;
+  let lobbyUnsub = null;
+  let lobbyLiveState = 'idle';
+  let duelWatchers = new Map();    // code -> { unsub, sources: Set<'list'|'focus'>, seenInitial: bool }
+  let duelTickTimer = 0;
+  let focusNotFound = false;
+  let lbMetaTimer = 0;
+
+  const isGlobalFull = (d) => d && typeof d === 'object' && Object.keys(d).length >= 950;
+  const fmtLiveAgo = (ms) => {
+    if (!ms) return '';
+    const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+    if (s < 10) return 'just now';
+    if (s < 60) return `${s}s ago`;
+    return `${Math.floor(s / 60)}m ago`;
+  };
+  function setRtPill(elId, state, label) {
+    const el = $(elId);
+    if (!el) return;
+    if (!state || state === 'idle') { el.hidden = true; el.className = 'rt-pill'; el.textContent = ''; return; }
+    el.hidden = false;
+    el.className = 'rt-pill is-' + state;
+    el.innerHTML = `<i class="rt-dot" aria-hidden="true"></i>${esc(label || (state === 'live' ? 'Live' : state === 'reconnecting' ? 'Reconnecting…' : 'Offline'))}`;
+  }
+  function syncLiveBadges() {
+    setRtPill('lobbyLiveBadge', activeTabName === 'duels' ? lobbyLiveState : 'idle', lobbyLiveState === 'live' ? 'Live' : lobbyLiveState === 'reconnecting' ? 'Fallback' : '');
+    const activeCount = [...duelWatchers.values()].filter((w) => w.sources.has('list')).length;
+    setRtPill('duelsLiveBadge', activeCount > 0 && root.Account && root.Account.isRealtimeReady && root.Account.isRealtimeReady() ? 'live' : 'idle', activeCount > 0 ? `Live · ${activeCount}` : '');
+    updateLbMeta();
+  }
 
   const utcDay = (ds) => {
     const [y, m, dd] = String(ds || '').split('-').map(Number);
@@ -256,8 +295,21 @@
 
   /* ---------- Signed-in-only Gate ---------- */
   // Nothing from the previous account should still be on screen or in memory after signing out
+  function stopAllWatches() {
+    stopLeaderboardWatch();
+    stopLobbyWatch();
+    stopDuelTick();
+    duelWatchers.forEach((w) => { try { w.unsub(); } catch { /* ignore */ } });
+    duelWatchers.clear();
+    clearInterval(lbMetaTimer); lbMetaTimer = 0;
+    clearTimeout(lbFlashTimer); lbFlashTimer = 0;
+    syncLiveBadges();
+  }
+
   function resetHub() {
-    activeDuel = null; lbData = {};
+    stopAllWatches();
+    activeDuel = null; activeDuelCode = ''; focusNotFound = false;
+    lbData = {}; lbShardData = {}; lbPrevXp.clear(); lbUpdatedAt = 0;
     Object.keys(lobbyData).forEach((k) => { delete lobbyData[k]; });
     ['duelFocus', 'duelCreatedBox', 'duelQrWrap'].forEach((id) => { const el = $(id); if (el) { el.hidden = true; if (id !== 'duelCreatedBox') el.innerHTML = ''; } });
     ['strangerLobbyList', 'myDuelsList', 'examHistoryList', 'lbBody', 'lbPodium'].forEach((id) => { const el = $(id); if (el) el.innerHTML = ''; });
@@ -275,9 +327,12 @@
     if (!isSignedIn) { bootedSignedIn = false; resetHub(); return; }
 
     renderAccount();
+    if (root.Account && root.Account.setLiveBoardProvider) {
+      root.Account.setLiveBoardProvider(() => (lbLiveState === 'live' ? lbShardData : null));
+    }
     if (!bootedSignedIn) {
       bootedSignedIn = true;
-      setTimeout(refreshMyDuels, 1500);
+      syncDuelWatchers();
       if (pendingDuelCode) {
         const code = pendingDuelCode;
         pendingDuelCode = '';
@@ -286,6 +341,8 @@
         const h = location.hash.replace('#', '');
         setTab(panels[h] ? h : 'account');
       }
+    } else {
+      syncDuelWatchers();
     }
   }
 
@@ -298,6 +355,7 @@
 
   function setTab(name) {
     if (!panels[name]) name = 'account';
+    activeTabName = name;
     tabs.forEach((b) => {
       const on = b.dataset.tab === name;
       b.classList.toggle('on', on);
@@ -309,8 +367,20 @@
       history.replaceState(null, '', '#' + name);
     }
     if (!root.Account || !root.Account.signedIn()) return;
-    if (name === 'leaderboard') loadLeaderboard(false);
-    if (name === 'duels') { renderMyDuels(); loadLobby(false); }
+    // Active Your Duels listeners stay attached across ALL /acc/ tabs for live toasts.
+    syncDuelWatchers();
+    if (name === 'leaderboard') {
+      stopLobbyWatch();
+      loadLeaderboard(false);
+    } else if (name === 'duels') {
+      stopLeaderboardWatch();
+      renderMyDuels();
+      loadLobby(false);
+    } else {
+      stopLeaderboardWatch();
+      stopLobbyWatch();
+    }
+    syncLiveBadges();
   }
 
   tabs.forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
@@ -751,6 +821,98 @@
   });
 
   /* ---------- Leaderboards (Daily / Weekly / Monthly / All-Time, authenticated reads) ---------- */
+  function stopLeaderboardWatch() {
+    lbShardUnsubs.forEach((unsub) => { try { unsub(); } catch { /* ignore */ } });
+    lbShardUnsubs.clear();
+    lbShardData = {};
+    lbWatchPeriod = '';
+    lbLiveState = 'idle';
+    clearInterval(lbMetaTimer); lbMetaTimer = 0;
+  }
+
+  function updateLbMeta() {
+    const el = $('lbMeta');
+    if (!el) return;
+    const base = `${boardLabel(lbBoard)} · Study XP = 50 per exam + 30 per duel win + 15 per duel played${lbBoard === 'global' ? ' + 10 per streak day' : ''}.`;
+    const badge = lbLiveState === 'live'
+      ? `Live · updated ${fmtLiveAgo(lbUpdatedAt) || 'just now'}`
+      : lbLiveState === 'reconnecting'
+        ? 'Reconnecting (cached view)…'
+        : 'Refreshing…';
+    setRtPill('lbLiveBadge', activeTabName === 'leaderboard' ? lbLiveState : 'idle', badge);
+    el.textContent = base;
+  }
+
+  function mergeLbShardsAndRender() {
+    const merged = {};
+    Object.values(lbShardData).forEach((part) => { if (part && typeof part === 'object') Object.assign(merged, part); });
+    const changed = new Set();
+    if (lbPrevXp.size) {
+      Object.entries(merged).forEach(([uid, v]) => {
+        if (!v || typeof v !== 'object') return;
+        const xp = Number(v.xp) || 0;
+        const prev = lbPrevXp.get(uid);
+        if (prev === undefined || prev !== xp) changed.add(uid);
+      });
+    }
+    lbPrevXp.clear();
+    Object.entries(merged).forEach(([uid, v]) => {
+      if (v && typeof v === 'object') lbPrevXp.set(uid, Number(v.xp) || 0);
+    });
+    lbData = merged;
+    lbUpdatedAt = Date.now();
+    lbLiveState = 'live';
+    LS.set(K.lbCache + boardIdFor(lbBoard), { t: lbUpdatedAt, v: merged });
+    renderLeaderboard(changed);
+    updateLbMeta();
+    $('lbBody').removeAttribute('aria-busy');
+    if (changed.size) {
+      clearTimeout(lbFlashTimer);
+      lbFlashTimer = setTimeout(() => {
+        $('lbBody').querySelectorAll('.lb-flash').forEach((tr) => tr.classList.remove('lb-flash'));
+      }, 1600);
+    }
+  }
+
+  function attachLbShard(shardId, shardIdx) {
+    if (lbShardUnsubs.has(shardId) || !root.Account || !root.Account.watchDoc) return;
+    const expectedPeriod = lbWatchPeriod;
+    const unsub = root.Account.watchDoc(
+      `leaderboards/${shardId}`,
+      (data) => {
+        if (lbWatchPeriod !== expectedPeriod) return;
+        const part = (data && typeof data === 'object') ? data : {};
+        lbShardData[shardId] = part;
+        // Dynamically watch overflow shards (global-2..4) for 1,100+ signed-up users
+        if (expectedPeriod === 'global' && shardIdx < 4) {
+          const nextId = `global-${shardIdx + 1}`;
+          if (isGlobalFull(part)) {
+            attachLbShard(nextId, shardIdx + 1);
+          } else {
+            for (let k = shardIdx + 1; k <= 4; k++) {
+              const sid = `global-${k}`;
+              const u = lbShardUnsubs.get(sid);
+              if (u) { try { u(); } catch { /* ignore */ } lbShardUnsubs.delete(sid); delete lbShardData[sid]; }
+            }
+          }
+        }
+        mergeLbShardsAndRender();
+      },
+      (err) => {
+        if (lbWatchPeriod !== expectedPeriod) return;
+        if (err && (err.code === 'permission-denied' || err.status === 403)) {
+          stopLeaderboardWatch();
+          showLbVerifyPrompt();
+          return;
+        }
+        lbLiveState = 'reconnecting';
+        updateLbMeta();
+        fallbackLoadLeaderboardRest(expectedPeriod);
+      }
+    );
+    lbShardUnsubs.set(shardId, unsub);
+  }
+
   async function fetchBoard(boardId, force) {
     if (!DB_BASE) return {};
     const cKey = K.lbCache + boardId;
@@ -774,7 +936,27 @@
     return data;
   }
 
-  function renderLeaderboard() {
+  async function fallbackLoadLeaderboardRest(period) {
+    const id = boardIdFor(period);
+    const mine = ++lbSeq;
+    try {
+      const data = await fetchBoard(id, true);
+      if (mine !== lbSeq || lbBoard !== period) return;
+      lbData = data;
+      lbUpdatedAt = Date.now();
+      renderLeaderboard();
+      updateLbMeta();
+    } catch (err) {
+      if (mine !== lbSeq || lbBoard !== period) return;
+      if (err && err.status === 403) { showLbVerifyPrompt(); return; }
+      if (!Object.keys(lbData || {}).length) {
+        $('lbMe').hidden = true;
+        $('lbBody').innerHTML = '<tr><td colspan="6" class="acc-empty">Could not load the leaderboard. Check your connection and try again. <button class="btn" type="button" data-retry-lb>Try again</button></td></tr>';
+      }
+    } finally { if (mine === lbSeq) $('lbBody').removeAttribute('aria-busy'); }
+  }
+
+  function renderLeaderboard(changedUids) {
     const uid = root.Account && root.Account.uid ? root.Account.uid() : null;
     const rows = Object.entries(lbData || {})
       .filter(([, v]) => v && typeof v === 'object' && v.n)
@@ -796,14 +978,14 @@
     meEl.textContent = myIdx >= 0 ? `Your rank: #${myIdx + 1} of ${rows.length} · ${rows[myIdx].xp} XP` : 'You are not on this board yet. Press Sync to join it.';
 
     pod.innerHTML = rows.slice(0, 3).map((r, i) => `
-      <div class="pod-card r${i + 1}${uid && r.uid === uid ? ' me' : ''}">
+      <div class="pod-card r${i + 1}${uid && r.uid === uid ? ' me' : ''}${changedUids && changedUids.has(r.uid) ? ' lb-flash' : ''}">
         <span class="pod-rank">#${i + 1} ${i === 0 ? 'Leader' : i === 1 ? 'Runner-up' : 'Third'}</span>
         <span class="pod-name">${esc(r.n)}${uid && r.uid === uid ? ' (You)' : ''}</span>
         <span class="pod-stat">${r.xp} XP · ${r.ex} exams · ${r.dw} duel wins</span>
       </div>`).join('');
 
     const rowHtml = (r, i) => `
-      <tr class="${uid && r.uid === uid ? 'me' : ''}">
+      <tr class="${uid && r.uid === uid ? 'me' : ''}${changedUids && changedUids.has(r.uid) ? ' lb-flash' : ''}">
         <td>#${i + 1}</td>
         <td>${esc(r.n)}${uid && r.uid === uid ? ' (You)' : ''}</td>
         <td>${r.xp}</td>
@@ -830,28 +1012,42 @@
     $('lbMe').hidden = true;
     $('lbBody').innerHTML = `<tr><td colspan="6">${verifyPromptHtml('Verify your email to view and join the leaderboards. Open the link we sent to your inbox, then try again.', 'data-verify-lb', 'data-retry-lb')}</td></tr>`;
     $('lbBody').removeAttribute('aria-busy');
+    setRtPill('lbLiveBadge', 'idle');
   }
 
   async function loadLeaderboard(force) {
     const id = boardIdFor(lbBoard);
     const lbl = BOARD_LABEL[lbBoard] || 'All-Time';
     $('btnSyncLb').textContent = `Sync to ${lbl}`;
-    $('lbMeta').textContent = `${boardLabel(lbBoard)} · Study XP = 50 per exam + 30 per duel win + 15 per duel played${lbBoard === 'global' ? ' + 10 per streak day' : ''}. Refreshes every few minutes.`;
-    if (isVerifyPending()) { showLbVerifyPrompt(); return; }
-    $('lbBody').innerHTML = '<tr><td colspan="6" class="acc-empty">Loading leaderboard…</td></tr>';
-    $('lbBody').setAttribute('aria-busy', 'true');
-    const mine = ++lbSeq;   // switching tabs quickly must not let an older answer replace a newer one
-    try {
-      const data = await fetchBoard(id, force);
-      if (mine !== lbSeq) return;
-      lbData = data;
+    if (isVerifyPending()) { stopLeaderboardWatch(); showLbVerifyPrompt(); return; }
+    // If already watching this period live and not forced, just keep streaming smoothly
+    if (!force && lbWatchPeriod === lbBoard && lbShardUnsubs.size > 0 && lbLiveState === 'live') {
+      updateLbMeta();
+      return;
+    }
+    stopLeaderboardWatch();
+    lbPrevXp.clear();
+    lbData = {};
+    lbUpdatedAt = 0;
+    const cached = !force ? LS.get(K.lbCache + id, null) : null;
+    if (cached && cached.v && Object.keys(cached.v).length) {
+      lbData = cached.v;
       renderLeaderboard();
-    } catch (err) {
-      if (mine !== lbSeq) return;
-      if (err && err.status === 403) { showLbVerifyPrompt(); return; }
-      $('lbMe').hidden = true;
-      $('lbBody').innerHTML = '<tr><td colspan="6" class="acc-empty">Could not load the leaderboard. Check your connection and try again. <button class="btn" type="button" data-retry-lb>Try again</button></td></tr>';
-    } finally { if (mine === lbSeq) $('lbBody').removeAttribute('aria-busy'); }
+    } else {
+      $('lbBody').innerHTML = '<tr><td colspan="6" class="acc-empty">Loading leaderboard…</td></tr>';
+      $('lbBody').setAttribute('aria-busy', 'true');
+    }
+    if (root.Account && root.Account.watchDoc && root.Account.isRealtimeReady && root.Account.isRealtimeReady()) {
+      lbWatchPeriod = lbBoard;
+      lbLiveState = 'reconnecting';
+      updateLbMeta();
+      attachLbShard(id, 1);
+      clearInterval(lbMetaTimer);
+      lbMetaTimer = setInterval(() => { if (lbLiveState === 'live') updateLbMeta(); }, 15000);
+      return;
+    }
+    updateLbMeta();
+    await fallbackLoadLeaderboardRest(lbBoard);
   }
 
   async function syncMyLeaderboard() {
@@ -859,12 +1055,13 @@
     const nick = requireNick();
     if (!nick) return;
     if (!root.Account || !root.Account.syncLeaderboards) { toast('Account sync not ready yet.'); return; }
-    const res = await root.Account.syncLeaderboards({ periods: [lbBoard] });
+    const res = await root.Account.syncLeaderboards({ periods: [lbBoard], liveBoards: lbLiveState === 'live' ? lbShardData : null });
     if (res && res.reason === 'verify') { toast('Verify your email first to sync to the leaderboards.'); return; }
     if (res && res.reason === 'signed-out') { toast('Please sign in first.'); return; }
     if (res && res.failed) { toast('Sync failed. Check your connection and try again.'); return; }
     if (res && res.synced > 0) {
-      await loadLeaderboard(true);
+      // If streaming live, Firestore delivers our updated row immediately without an extra read
+      if (lbLiveState !== 'live') await loadLeaderboard(true);
       toast(`${BOARD_LABEL[lbBoard]} leaderboard synced!`);
     } else {
       toast('Nothing new to send yet. Your numbers are already on the board (updates can be sent once a minute).');
@@ -889,7 +1086,40 @@
   $('lbBody').addEventListener('click', (e) => { if (e.target.closest('[data-retry-lb]')) loadLeaderboard(true); });
   $('btnRefreshLb').addEventListener('click', () => loadLeaderboard(true));
 
-  /* ---------- Stranger Lobby (1-doc read + Claim-Lock removal) ---------- */
+  /* ---------- Stranger Lobby (realtime 1-doc stream + Claim-Lock removal) ---------- */
+  function stopLobbyWatch() {
+    if (lobbyUnsub) { try { lobbyUnsub(); } catch { /* ignore */ } lobbyUnsub = null; }
+    lobbyLiveState = 'idle';
+    setRtPill('lobbyLiveBadge', 'idle');
+  }
+
+  function startLobbyWatch() {
+    if (lobbyUnsub || !root.Account || !root.Account.watchDoc || !root.Account.isRealtimeReady || !root.Account.isRealtimeReady()) return false;
+    lobbyLiveState = 'reconnecting';
+    syncLiveBadges();
+    lobbyUnsub = root.Account.watchDoc(
+      'stats/duel-lobby',
+      (data, meta) => {
+        lobbyData = (data && typeof data === 'object') ? data : {};
+        lobbyLiveState = 'live';
+        LS.set(K.lobbyCache, { t: Date.now(), v: lobbyData });
+        renderLobby({ prune: !meta || !meta.fromCache });
+        syncLiveBadges();
+      },
+      (err) => {
+        if (err && (err.code === 'permission-denied' || err.status === 403)) {
+          stopLobbyWatch();
+          showLobbyVerifyPrompt();
+          return;
+        }
+        lobbyLiveState = 'reconnecting';
+        syncLiveBadges();
+        fallbackLoadLobbyRest();
+      }
+    );
+    return true;
+  }
+
   async function fetchLobby(force) {
     if (!DB_BASE) return {};
     if (!force) {
@@ -906,6 +1136,18 @@
     const data = fromFsDoc(await res.json());
     LS.set(K.lobbyCache, { t: Date.now(), v: data });
     return data;
+  }
+
+  async function fallbackLoadLobbyRest() {
+    try {
+      lobbyData = await fetchLobby(true);
+      renderLobby({ prune: true });
+    } catch (err) {
+      if (err && err.status === 403) { showLobbyVerifyPrompt(); return; }
+      if (!Object.keys(lobbyData || {}).length) {
+        $('strangerLobbyList').innerHTML = '<p class="acc-empty">Could not load the lobby. Check your connection and try again. <button class="btn" type="button" data-retry-lobby>Try again</button></p>';
+      }
+    }
   }
 
   async function addToLobby(code, item) {
@@ -939,7 +1181,7 @@
     }
   }
 
-  function renderLobby() {
+  function renderLobby(opts) {
     const el = $('strangerLobbyList');
     const uid = root.Account && root.Account.uid ? root.Account.uid() : null;
     const subFilter = $('lobbySubjectFilter').value;
@@ -960,7 +1202,7 @@
       })
       .sort((a, b) => (b.at || 0) - (a.at || 0));
 
-    if (stale.length) removeFromLobby(stale).catch(() => {});
+    if (stale.length && (!opts || opts.prune !== false)) removeFromLobby(stale).catch(() => {});
 
     if (!items.length) {
       el.innerHTML = '<p class="acc-empty">No open stranger duels right now. Post one from your completed timed exams below!</p>';
@@ -987,29 +1229,34 @@
 
   function showLobbyVerifyPrompt() {
     $('strangerLobbyList').innerHTML = verifyPromptHtml('Verify your email to browse and accept stranger duels. Open the link we sent to your inbox, then try again.', 'data-verify-lobby', 'data-retry-lobby');
+    setRtPill('lobbyLiveBadge', 'idle');
   }
 
   async function loadLobby(force) {
-    if (isVerifyPending()) { showLobbyVerifyPrompt(); return; }
-    $('strangerLobbyList').innerHTML = '<p class="acc-empty">Loading open stranger challenges…</p>';
-    try {
-      lobbyData = await fetchLobby(force);
-      renderLobby();
-    } catch (err) {
-      if (err && err.status === 403) { showLobbyVerifyPrompt(); return; }
-      $('strangerLobbyList').innerHTML = '<p class="acc-empty">Could not load the lobby. Check your connection and try again. <button class="btn" type="button" data-retry-lobby>Try again</button></p>';
+    if (isVerifyPending()) { stopLobbyWatch(); showLobbyVerifyPrompt(); return; }
+    if (!force && lobbyUnsub && lobbyLiveState === 'live') { renderLobby({ prune: false }); return; }
+    const cached = !force ? LS.get(K.lobbyCache, null) : null;
+    if (cached && cached.v && Object.keys(cached.v).length) {
+      lobbyData = cached.v;
+      renderLobby({ prune: false });
+    } else {
+      $('strangerLobbyList').innerHTML = '<p class="acc-empty">Loading open stranger challenges…</p>';
     }
+    if (force) stopLobbyWatch();
+    if (startLobbyWatch()) return;
+    await fallbackLoadLobbyRest();
   }
 
-  $('lobbySubjectFilter').addEventListener('change', renderLobby);
+  $('lobbySubjectFilter').addEventListener('change', () => renderLobby({ prune: false }));
   $('btnRefreshLobby').addEventListener('click', () => loadLobby(true));
   $('strangerLobbyList').addEventListener('click', (e) => { if (e.target.closest('[data-retry-lobby]')) loadLobby(true); });
 
   // Put an open public duel back in the lobby after its lock is released or expires
   async function restoreToLobby(code, d) {
     if (!d.public || d.status === 'done') return;
+    if (lobbyUnsub && lobbyLiveState === 'live' && lobbyData && lobbyData[code]) return;
     try {
-      const lobby = await fetchLobby(true);
+      const lobby = (lobbyUnsub && lobbyLiveState === 'live') ? lobbyData : await fetchLobby(true);
       lobbyData = lobby;
       if (lobby[code]) return;
       await addToLobby(code, { rid: d.rid, sub: paperSubject(d.rid), mins: d.mins, total: d.total, cUid: d.cUid, cName: d.cName, cScore: d.cScore, at: d.at });
@@ -1017,22 +1264,186 @@
   }
 
   function dropMyDuel(code) {
-    LS.set(K.duels, (LS.get(K.duels, []) || []).filter((x) => x.code !== code));
-    root.dispatchEvent(new Event('icse:duels'));
-    renderMyDuels();
-    renderAccount();
+    releaseDuelWatch(code, 'list');
+    const prev = LS.get(K.duels, []) || [];
+    if (prev.some((x) => x.code === code)) {
+      LS.set(K.duels, prev.filter((x) => x.code !== code));
+      root.dispatchEvent(new Event('icse:duels'));
+      renderMyDuels();
+      renderAccount();
+    }
   }
 
-  // Picks up results and expired locks for your unfinished duels
+  /* ---------- Realtime Deduplicated Duel Watchers ---------- */
+  function stopDuelTick() {
+    if (duelTickTimer) { clearInterval(duelTickTimer); duelTickTimer = 0; }
+  }
+
+  function startDuelTick() {
+    stopDuelTick();
+    if (!activeDuel || activeDuel.status !== 'claimed' || activeTabName !== 'duels') return;
+    duelTickTimer = setInterval(() => {
+      const box = $('duelFocus');
+      if (!activeDuel || activeDuel.status !== 'claimed' || !box || box.hidden || activeTabName !== 'duels') {
+        stopDuelTick();
+        return;
+      }
+      const now = Math.floor(Date.now() / 1000);
+      const rem = (Number(activeDuel.claimedAt) || 0) + CLAIM_TTL_SEC - now;
+      if (rem <= 0) {
+        stopDuelTick();
+        renderDuelFocus();
+        return;
+      }
+      const left = fmtLeft(Math.max(0, Math.ceil(rem / 60)));
+      const badge = box.querySelector('.duel-badge.claimed');
+      if (badge) badge.textContent = `Locked, ${left} left`;
+      const lockNote = box.querySelector('[data-lock-left]');
+      if (lockNote) lockNote.textContent = `Your lock ends in ${left}.`;
+    }, 30000);
+  }
+
+  function handleDuelSnapshot(code, d, meta, entry) {
+    const me = root.Account && root.Account.uid ? root.Account.uid() : null;
+    const isFocused = activeDuelCode === code && $('duelFocus') && !$('duelFocus').hidden;
+    const isLiveUpdate = !!(entry.seeded && (!meta || !meta.fromCache));
+    const storedEntry = (LS.get(K.duels, []) || []).find((x) => x.code === code);
+    entry.seeded = true;
+
+    if (!d) {
+      if (storedEntry) {
+        dropMyDuel(code);
+        if (isLiveUpdate || isFocused) toast(`Duel ${code.toUpperCase()} was deleted by its creator.`);
+      }
+      if (isFocused) {
+        activeDuel = null;
+        focusNotFound = true;
+        stopDuelTick();
+        $('duelFocus').innerHTML = `<p class="acc-empty">Duel <strong>${esc(code.toUpperCase())}</strong> was not found. Its creator may have deleted it.</p>`;
+      }
+      releaseDuelWatch(code, 'focus');
+      releaseDuelWatch(code, 'list');
+      return;
+    }
+
+    const changed = rememberDuel(code, d, { live: isLiveUpdate });
+
+    // Creator tab safely restores expired/open public duels to the lobby when needed
+    const now = Math.floor(Date.now() / 1000);
+    const free = d.status === 'open' || (d.status === 'claimed' && now >= (Number(d.claimedAt) || 0) + CLAIM_TTL_SEC);
+    if (free && me && d.cUid === me && now - (Number(d.at) || 0) < LOBBY_TTL_SEC && (!meta || !meta.fromCache)) {
+      restoreToLobby(code, d);
+    }
+
+    if (activeDuelCode === code) {
+      const prev = activeDuel;
+      const focusDiff = !prev || prev.status !== d.status || prev.oUid !== d.oUid || prev.oName !== d.oName
+        || prev.oScore !== d.oScore || prev.oMs !== d.oMs || prev.cScore !== d.cScore
+        || (Number(prev.claimedAt) || 0) !== (Number(d.claimedAt) || 0);
+      activeDuel = d;
+      focusNotFound = false;
+      if (focusDiff || !$('duelFocus').querySelector('#duelFocusTitle')) {
+        renderDuelFocus();
+        if (/[?&]duel=/.test(location.search)) { try { history.replaceState(null, '', location.pathname + '#duels'); } catch { /* ignore */ } }
+        if (!prev) {
+          const ttl = $('duelFocusTitle');
+          if (ttl) ttl.focus({ preventScroll: true });
+        }
+      }
+      if (d.status === 'claimed') startDuelTick();
+      else stopDuelTick();
+    } else if (changed && !isLiveUpdate && d.status === 'done') {
+      renderMyDuels();
+      renderAccount();
+    }
+
+    if (d.status === 'done') releaseDuelWatch(code, 'list');
+  }
+
+  function acquireDuelWatch(code, source) {
+    code = parseDuelCode(code);
+    if (!/^[a-z0-9]{6,10}$/.test(code)) return false;
+    if (!root.Account || !root.Account.watchDoc || !root.Account.isRealtimeReady || !root.Account.isRealtimeReady()) return false;
+    let entry = duelWatchers.get(code);
+    if (entry) {
+      entry.sources.add(source);
+      syncLiveBadges();
+      return true;
+    }
+    entry = { unsub: null, sources: new Set([source]), seeded: false };
+    duelWatchers.set(code, entry);
+    entry.unsub = root.Account.watchDoc(
+      `duels/${code}`,
+      (data, meta) => handleDuelSnapshot(code, data, meta, entry),
+      (err) => {
+        if (err && (err.code === 'permission-denied' || err.status === 403)) {
+          const wasFocused = activeDuelCode === code && entry.sources.has('focus');
+          releaseDuelWatch(code, 'focus');
+          releaseDuelWatch(code, 'list');
+          if (wasFocused) showDuelVerifyPrompt($('duelFocus'), code);
+          return;
+        }
+        // Keep REST fallback usable when a single watch errors
+        if (activeDuelCode === code && !activeDuel) {
+          fetchDuel(code).then((d) => handleDuelSnapshot(code, d, { fromCache: false }, entry)).catch(() => {
+            if (activeDuelCode === code && !activeDuel) {
+              $('duelFocus').innerHTML = '<p class="acc-empty">Could not load this duel right now. Check your connection and try again.</p>';
+            }
+          });
+        }
+      }
+    );
+    syncLiveBadges();
+    return true;
+  }
+
+  function releaseDuelWatch(code, source) {
+    const entry = duelWatchers.get(code);
+    if (!entry) return;
+    entry.sources.delete(source);
+    if (entry.sources.size === 0) {
+      duelWatchers.delete(code);
+      try { if (entry.unsub) entry.unsub(); } catch { /* ignore */ }
+    }
+    syncLiveBadges();
+  }
+
+  function syncDuelWatchers() {
+    if (!root.Account || !root.Account.signedIn() || isVerifyPending() || !root.Account.watchDoc || !root.Account.isRealtimeReady || !root.Account.isRealtimeReady()) {
+      syncLiveBadges();
+      return;
+    }
+    const desired = new Set(
+      (LS.get(K.duels, []) || [])
+        .filter((d) => d && d.code && d.status !== 'done' && /^[a-z0-9]{6,10}$/.test(d.code))
+        .slice(0, MAX_WATCH_DUELS)
+        .map((d) => d.code)
+    );
+    // Drop list watches that are finished or no longer in the capped top-10 unfinished duels
+    [...duelWatchers.entries()].forEach(([code, entry]) => {
+      if (entry.sources.has('list') && !desired.has(code)) releaseDuelWatch(code, 'list');
+    });
+    desired.forEach((code) => acquireDuelWatch(code, 'list'));
+    if (activeDuelCode && $('duelFocus') && !$('duelFocus').hidden && !focusNotFound) {
+      acquireDuelWatch(activeDuelCode, 'focus');
+    }
+    syncLiveBadges();
+  }
+
+  // Picks up results and expired locks for your unfinished duels (manual refresh / REST fallback)
   async function refreshMyDuels() {
     if (isVerifyPending()) return;
+    if (root.Account && root.Account.isRealtimeReady && root.Account.isRealtimeReady()) {
+      syncDuelWatchers();
+      return;
+    }
     const me = root.Account && root.Account.uid ? root.Account.uid() : null;
-    const list = (LS.get(K.duels, []) || []).filter((d) => d.status !== 'done').slice(0, 5);
+    const list = (LS.get(K.duels, []) || []).filter((d) => d.status !== 'done').slice(0, MAX_WATCH_DUELS);
     for (const item of list) {
       try {
         const d = await fetchDuel(item.code);
         if (!d) { dropMyDuel(item.code); continue; }   // deleted by its creator
-        rememberDuel(item.code, d);
+        rememberDuel(item.code, d, { live: false });
         const now = Math.floor(Date.now() / 1000);
         const free = d.status === 'open' || (d.status === 'claimed' && now >= d.claimedAt + CLAIM_TTL_SEC);
         if (free && d.cUid === me && now - d.at < LOBBY_TTL_SEC) await restoreToLobby(item.code, d);
@@ -1064,23 +1475,74 @@
   }
   $('duelAttemptSelect').addEventListener('change', syncAttemptFields);
 
-  function rememberDuel(code, d) {
+  function rememberDuel(code, d, opts) {
     const me = root.Account && root.Account.uid ? root.Account.uid() : null;
-    const stored = (LS.get(K.duels, []) || []).some((x) => x.code === code);
+    const existingList = LS.get(K.duels, []) || [];
+    const prev = existingList.find((x) => x.code === code) || null;
     // looking at someone else's duel must not add it to your list (or your XP); a released lock removes it
     if (!me || (d.cUid !== me && d.oUid !== me)) {
-      if (stored) { LS.set(K.duels, LS.get(K.duels, []).filter((x) => x.code !== code)); root.dispatchEvent(new Event('icse:duels')); renderMyDuels(); }
-      return;
+      if (prev) {
+        LS.set(K.duels, existingList.filter((x) => x.code !== code));
+        root.dispatchEvent(new Event('icse:duels'));
+        renderMyDuels();
+        renderAccount();
+        releaseDuelWatch(code, 'list');
+        return true;
+      }
+      return false;
     }
-    const list = (LS.get(K.duels, []) || []).filter((x) => x.code !== code);
     const winnerUid = d.status === 'done'
       ? (d.oScore > d.cScore || (d.oScore === d.cScore && d.oMs > 0 && (!d.cMs || d.oMs < d.cMs)) ? d.oUid : d.cUid)
       : null;
-    list.unshift({ code, rid: d.rid, status: d.status, cName: d.cName, cScore: d.cScore, oName: d.oName || '', oScore: d.oScore || 0, total: d.total, cUid: d.cUid, oUid: d.oUid || null, winnerUid, at: d.status === 'done' && d.claimedAt ? d.claimedAt : d.at });
+    const next = {
+      code,
+      rid: d.rid,
+      status: d.status,
+      cName: d.cName,
+      cScore: d.cScore,
+      oName: d.oName || '',
+      oScore: d.oScore || 0,
+      total: d.total,
+      cUid: d.cUid,
+      oUid: d.oUid || null,
+      claimedAt: Number(d.claimedAt) || 0,
+      winnerUid,
+      at: d.status === 'done' && d.claimedAt ? d.claimedAt : d.at
+    };
+    // Diff-guard: skip writes, events, and re-renders when snapshot matches stored entry
+    if (prev
+      && prev.status === next.status
+      && prev.cScore === next.cScore
+      && prev.oUid === next.oUid
+      && prev.oName === next.oName
+      && prev.oScore === next.oScore
+      && (Number(prev.claimedAt) || 0) === next.claimedAt
+      && prev.winnerUid === next.winnerUid
+      && prev.rid === next.rid
+      && prev.total === next.total
+      && prev.cName === next.cName
+      && prev.cUid === next.cUid) {
+      return false;
+    }
+
+    const list = existingList.filter((x) => x.code !== code);
+    list.unshift(next);
     LS.set(K.duels, list.slice(0, 50));
     root.dispatchEvent(new Event('icse:duels'));
     renderMyDuels();
     renderAccount();
+
+    if (opts && opts.live && prev && prev.status !== next.status) {
+      const upper = code.toUpperCase();
+      if (prev.status === 'open' && next.status === 'claimed' && next.oUid !== me) {
+        toast(`${next.oName || 'Someone'} locked your duel ${upper}!`);
+      } else if (prev.status === 'claimed' && next.status === 'open') {
+        toast(`Lock released on duel ${upper} — it's open again.`);
+      } else if (next.status === 'done') {
+        toast(next.winnerUid === me ? `Duel ${upper} completed — you won!` : `Duel ${upper} completed! See the final score.`);
+      }
+    }
+    return true;
   }
 
   async function fetchDuel(code) {
@@ -1112,6 +1574,11 @@
   async function openDuel(code) {
     code = parseDuelCode(code);
     if (!/^[a-z0-9]{6,10}$/.test(code)) { toast('Enter a duel code (6 to 10 letters and numbers) or paste the duel link.'); return; }
+    if (activeDuelCode && activeDuelCode !== code) releaseDuelWatch(activeDuelCode, 'focus');
+    activeDuelCode = code;
+    activeDuel = null;
+    focusNotFound = false;
+    stopDuelTick();
     setTab('duels');
     const box = $('duelFocus');
     if (isVerifyPending()) {
@@ -1120,17 +1587,25 @@
     }
     box.hidden = false;
     box.innerHTML = '<p class="acc-empty">Loading duel…</p>';
+    // Stream live (deduplicated with any existing 'list' watcher for this duel)
+    if (root.Account && root.Account.watchDoc && root.Account.isRealtimeReady && root.Account.isRealtimeReady()) {
+      acquireDuelWatch(code, 'focus');
+      box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      return;
+    }
     try {
       const d = await fetchDuel(code);
+      if (activeDuelCode !== code) return;
       if (!d) {
+        focusNotFound = true;
         if ((LS.get(K.duels, []) || []).some((x) => x.code === code)) dropMyDuel(code);
         box.innerHTML = `<p class="acc-empty">Duel <strong>${esc(code.toUpperCase())}</strong> was not found. Its creator may have deleted it.</p>`;
         return;
       }
       activeDuel = d;
-      activeDuelCode = code;
-      rememberDuel(code, d);
+      rememberDuel(code, d, { live: false });
       renderDuelFocus();
+      if (d.status === 'claimed') startDuelTick();
       // the link has done its job: a refresh should not keep re-opening it
       if (/[?&]duel=/.test(location.search)) { try { history.replaceState(null, '', location.pathname + '#duels'); } catch { /* ignore */ } }
       box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -1182,9 +1657,13 @@
       removeFromLobby(code).catch(() => {});
       activeDuel = Object.assign({}, d, { status: 'claimed', oUid: uid, oName: nick, claimedAt: now });
       activeDuelCode = code;
-      rememberDuel(code, activeDuel);
+      focusNotFound = false;
+      rememberDuel(code, activeDuel, { live: false });
+      acquireDuelWatch(code, 'list');
+      acquireDuelWatch(code, 'focus');
       renderLobby();
       renderDuelFocus();
+      startDuelTick();
       toast('Duel locked to you for 4 hours! Start the timed paper whenever ready.');
     } catch (e) {
       toast(e && e.status === 403 ? 'Verify your email first to accept a duel.' : (e.message || 'Could not claim duel.'));
@@ -1206,7 +1685,8 @@
       if (res.status === 403) { toast('Verify your email first to release this lock.'); return; }
       if (!res.ok) { toast('Could not release lock.'); return; }
       activeDuel = Object.assign({}, d, { status: 'open', oUid: null, oName: '', claimedAt: 0 });
-      rememberDuel(code, activeDuel);
+      rememberDuel(code, activeDuel, { live: false });
+      stopDuelTick();
       await restoreToLobby(code, activeDuel);
       renderDuelFocus();
       toast('Lock released.');
@@ -1268,7 +1748,7 @@
           ${matchingAttempts.length ? `<button class="btn" id="btnSubmitDuelScore" type="button">Submit My Score (${Math.round(matchingAttempts[0].score)}/${esc(d.total)})</button>` : ''}
           <button class="btn" id="btnReleaseLock" type="button">Release Lock</button>
         </div>
-        <p class="acc-muted" style="margin-top:10px">Your lock ends in ${fmtLeft(lockLeftMin)}.</p>
+        <p class="acc-muted" data-lock-left style="margin-top:10px">Your lock ends in ${fmtLeft(lockLeftMin)}.</p>
         ${!matchingAttempts.length ? '<p class="acc-muted" style="margin-top:10px">Only an exam you start after accepting counts. Finish it, enter your score, then return here within 4 hours to submit your duel result.</p>' : ''}
       ` : !done && isCreator ? `
         <div class="acc-share-acts">
@@ -1279,7 +1759,15 @@
         : !done ? '<p class="acc-muted">Another student has locked this duel right now. Check back after the 4-hour timer expires.</p>' : ''}
     `;
 
-    $('closeDuelFocus').addEventListener('click', () => { box.hidden = true; const t = $('tabDuels'); if (t) t.focus(); });
+    $('closeDuelFocus').addEventListener('click', () => {
+      box.hidden = true;
+      stopDuelTick();
+      if (code) releaseDuelWatch(code, 'focus');
+      activeDuel = null;
+      activeDuelCode = '';
+      focusNotFound = false;
+      const t = $('tabDuels'); if (t) t.focus();
+    });
     const lockBtn = $('btnLockDuel');
     if (lockBtn) lockBtn.addEventListener('click', () => claimDuelByCode(code));
     const relBtn = $('btnReleaseLock');
@@ -1364,11 +1852,15 @@
         return;
       }
       await removeFromLobby(code).catch(() => {});
+      releaseDuelWatch(code, 'focus');
+      releaseDuelWatch(code, 'list');
+      stopDuelTick();
       const list = (LS.get(K.duels, []) || []).filter((x) => x.code !== code);
       LS.set(K.duels, list);
       root.dispatchEvent(new Event('icse:duels'));
       activeDuel = null;
       activeDuelCode = '';
+      focusNotFound = false;
       $('duelFocus').hidden = true;
       renderMyDuels();
       renderLobby();
@@ -1403,7 +1895,9 @@
       if (!res.ok) { toast('Could not submit duel score.'); return; }
       removeFromLobby(code).catch(() => {});
       activeDuel = Object.assign({}, d, { status: 'done', oUid: uid, oName: nick, oScore, oMs });
-      rememberDuel(code, activeDuel);
+      rememberDuel(code, activeDuel, { live: false });
+      releaseDuelWatch(code, 'list');
+      stopDuelTick();
       renderDuelFocus();
       toast('Duel completed! Your XP and duel win are auto-syncing to the leaderboards.');
     } catch (e) {
@@ -1473,7 +1967,8 @@
         listed = await addToLobby(code, { rid: attempt.rid, sub: paperSubject(attempt.rid), mins, total, cUid: uid, cName, cScore, at: now }).catch(() => false);
         renderLobby();
       }
-      rememberDuel(code, payload);
+      rememberDuel(code, payload, { live: false });
+      syncDuelWatchers();
       if (isPublic && !listed) toast('Duel created, but the public lobby is full or unavailable. Share the code or link instead; it will be listed once there is room.');
 
       const shareUrl = `${location.origin}/acc/?duel=${code}`;
@@ -1550,6 +2045,31 @@
     stEl.className = 'acc-status' + (st === 'synced' ? ' ok' : '');
   };
   root.addEventListener('account:state', syncGate);
+  root.addEventListener('account:realtime', (e) => {
+    const det = e.detail || {};
+    if (det.active) {
+      if (!root.Account || !root.Account.signedIn() || isVerifyPending()) return;
+      syncDuelWatchers();
+      if (activeTabName === 'leaderboard' && (!lbShardUnsubs.size || lbWatchPeriod !== lbBoard)) {
+        loadLeaderboard(false);
+      } else if (activeTabName === 'duels' && !lobbyUnsub) {
+        loadLobby(false);
+      }
+      if (activeDuelCode && $('duelFocus') && !$('duelFocus').hidden && !focusNotFound) {
+        acquireDuelWatch(activeDuelCode, 'focus');
+        if (activeDuel && activeDuel.status === 'claimed') startDuelTick();
+      }
+      syncLiveBadges();
+    } else if (det.paused) {
+      // Hidden-tab grace pause: keep watcher maps intact so account.js resumes them automatically
+      setRtPill('lbLiveBadge', 'idle');
+      setRtPill('lobbyLiveBadge', 'idle');
+      setRtPill('duelsLiveBadge', 'idle');
+      stopDuelTick();
+    } else {
+      stopAllWatches();
+    }
+  });
   root.addEventListener('account:status', (e) => {
     const st = e.detail && e.detail.status;
     if (!st) return;
@@ -1562,12 +2082,17 @@
       if (vEl && vEl.dataset.verifyDuel) openDuel(vEl.dataset.verifyDuel);
       if (document.querySelector('[data-verify-lb]')) loadLeaderboard(true);
       if (document.querySelector('[data-verify-lobby]')) loadLobby(true);
+      syncDuelWatchers();
     }
   });
-  root.addEventListener('account:data', () => { renderAccount(); renderMyDuels(); });
+  root.addEventListener('account:data', (e) => {
+    renderAccount();
+    renderMyDuels();
+    if (e && e.detail && (e.detail.duels || e.detail.remote)) syncDuelWatchers();
+  });
   root.addEventListener('exam:history', renderAccount);
   root.addEventListener('account:lb-synced', () => {
-    if (!panels.leaderboard.hidden) loadLeaderboard(true);
+    if (!panels.leaderboard.hidden && lbLiveState !== 'live') loadLeaderboard(true);
   });
 
   loadResources().then(() => {
