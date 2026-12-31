@@ -6424,7 +6424,7 @@
       "pages": 4,
       "size_kb": 229,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Commercial Studies 2019. Covers insurance, advertising and e commerce.",
       "tags": [
@@ -6432,7 +6432,8 @@
         "advertising",
         "e commerce"
       ],
-      "minutes": 120
+      "minutes": 120,
+      "msFrom": 0
     },
     {
       "id": "physics-2018-specimen-paper",
