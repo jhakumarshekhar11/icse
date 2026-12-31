@@ -2572,7 +2572,7 @@
       "pages": 10,
       "size_kb": 175,
       "added": "2026-10-14",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Economic Applications 2022",
       "tags": [
@@ -2590,7 +2590,8 @@
         "increase"
       ],
       "minutes": 60,
-      "marks": 50
+      "marks": 50,
+      "msFrom": 0
     },
     {
       "id": "economics-2022-specimen-paper-2",
