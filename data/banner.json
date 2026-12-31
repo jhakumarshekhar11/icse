@@ -9,5 +9,5 @@
   "startTime": "00:00",
   "endDate": "2027-01-01",
   "endTime": "23:59",
-  "dismissible": true
+  "dismissible": false
 }
