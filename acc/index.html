@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/css/style.css?v=4">
-  <link rel="stylesheet" href="/assets/css/acc.css?v=6">
+  <link rel="stylesheet" href="/assets/css/acc.css?v=7">
   <link rel="stylesheet" href="/assets/css/ambient-fx.css?v=2">
 </head>
 <body>
@@ -224,7 +224,7 @@
           </div>
         </div>
 
-        <p class="acc-note" id="lbMeta" aria-live="polite">Study XP = 50 per exam + 30 per duel win + 15 per duel played.</p>
+        <p class="acc-note acc-lb-meta-row" aria-live="polite"><span class="rt-pill" id="lbLiveBadge" hidden></span><span id="lbMeta">Study XP = 50 per exam + 30 per duel win + 15 per duel played.</span></p>
         <p class="acc-note acc-me-rank" id="lbMe" hidden></p>
 
         <div class="acc-podium" id="lbPodium"></div>
@@ -261,7 +261,7 @@
         <div class="acc-card glass">
           <div class="acc-card-h">
             <div>
-              <h3>Open Stranger Lobby</h3>
+              <h3 class="acc-h-inline">Open Stranger Lobby <span class="rt-pill" id="lobbyLiveBadge" hidden></span></h3>
               <p class="acc-muted">Pick an open paper challenge from another student. Accepting locks it to you for 4 hours so nobody else takes it.</p>
             </div>
             <div class="acc-lobby-ctrls">
@@ -325,7 +325,7 @@
             </form>
 
             <div class="acc-card-h" style="margin-top:22px">
-              <h3>Your Recent Duels</h3>
+              <h3 class="acc-h-inline">Your Recent Duels <span class="rt-pill" id="duelsLiveBadge" hidden></span></h3>
               <button class="acc-link-btn" id="btnRefreshDuels" type="button">Refresh</button>
             </div>
             <div class="acc-list" id="myDuelsList">
@@ -350,8 +350,8 @@
 <script defer src="/assets/js/theme.js"></script>
 <script defer src="/assets/js/nav.js"></script>
 <script defer src="/assets/js/firebase-config.js"></script>
-<script defer src="/assets/js/account.js?v=9"></script>
-<script defer src="/assets/js/acc.js?v=8"></script>
+<script defer src="/assets/js/account.js?v=10"></script>
+<script defer src="/assets/js/acc.js?v=10"></script>
 <script defer src="/assets/js/banner.js?v=2"></script>
 <script defer src="/assets/js/ambient-fx.js?v=1"></script>
 </body>
