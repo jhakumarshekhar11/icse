@@ -5961,7 +5961,7 @@
       "pages": 5,
       "size_kb": 154,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "PYQ of History & Civics 2020. Covers president, lok sabha, supreme court and national movement.",
       "tags": [
@@ -5972,7 +5972,8 @@
         "quit india",
         "revolt of 1857"
       ],
-      "minutes": 120
+      "minutes": 120,
+      "marks": 80
     },
     {
       "id": "englishlang-2020-previous-year-paper",
