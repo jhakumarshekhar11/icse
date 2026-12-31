@@ -1303,12 +1303,15 @@
     }, 30000);
   }
 
-  function handleDuelSnapshot(code, d, meta, entry) {
+  function handleDuelSnapshot(code, d, meta, entry, opts) {
     const me = root.Account && root.Account.uid ? root.Account.uid() : null;
+    const isReplay = !!(opts && opts.replay);
     const isFocused = activeDuelCode === code && $('duelFocus') && !$('duelFocus').hidden;
-    const isLiveUpdate = !!(entry.seeded && (!meta || !meta.fromCache));
+    const isLiveUpdate = !isReplay && !!(entry.seeded && (!meta || !meta.fromCache));
     const storedEntry = (LS.get(K.duels, []) || []).find((x) => x.code === code);
     entry.seeded = true;
+    entry.lastData = d || null;
+    entry.hasData = true;
 
     if (!d) {
       if (storedEntry) {
@@ -1331,7 +1334,7 @@
     // Creator tab safely restores expired/open public duels to the lobby when needed
     const now = Math.floor(Date.now() / 1000);
     const free = d.status === 'open' || (d.status === 'claimed' && now >= (Number(d.claimedAt) || 0) + CLAIM_TTL_SEC);
-    if (free && me && d.cUid === me && now - (Number(d.at) || 0) < LOBBY_TTL_SEC && (!meta || !meta.fromCache)) {
+    if (!isReplay && free && me && d.cUid === me && now - (Number(d.at) || 0) < LOBBY_TTL_SEC && (!meta || !meta.fromCache)) {
       restoreToLobby(code, d);
     }
 
@@ -1368,9 +1371,13 @@
     if (entry) {
       entry.sources.add(source);
       syncLiveBadges();
+      // Replay latest snapshot immediately when focusing an already-watched duel
+      if (source === 'focus' && entry.hasData && activeDuelCode === code && $('duelFocus') && !$('duelFocus').hidden) {
+        handleDuelSnapshot(code, entry.lastData, { fromCache: true }, entry, { replay: true });
+      }
       return true;
     }
-    entry = { unsub: null, sources: new Set([source]), seeded: false };
+    entry = { unsub: null, sources: new Set([source]), seeded: false, hasData: false, lastData: null };
     duelWatchers.set(code, entry);
     entry.unsub = root.Account.watchDoc(
       `duels/${code}`,
@@ -1579,17 +1586,18 @@
     activeDuel = null;
     focusNotFound = false;
     stopDuelTick();
-    setTab('duels');
     const box = $('duelFocus');
     if (isVerifyPending()) {
+      setTab('duels');
       showDuelVerifyPrompt(box, code);
       return;
     }
     box.hidden = false;
     box.innerHTML = '<p class="acc-empty">Loading duel…</p>';
+    setTab('duels');
     // Stream live (deduplicated with any existing 'list' watcher for this duel)
     if (root.Account && root.Account.watchDoc && root.Account.isRealtimeReady && root.Account.isRealtimeReady()) {
-      acquireDuelWatch(code, 'focus');
+      if (!activeDuel || !box.querySelector('#duelFocusTitle')) acquireDuelWatch(code, 'focus');
       box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       return;
     }
