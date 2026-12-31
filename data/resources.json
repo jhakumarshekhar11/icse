@@ -2604,7 +2604,7 @@
       "pages": 5,
       "size_kb": 28,
       "added": "2026-10-14",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Economic Applications 2022",
       "tags": [
@@ -2617,7 +2617,8 @@
         "india"
       ],
       "minutes": 90,
-      "marks": 50
+      "marks": 50,
+      "msFrom": 0
     },
     {
       "id": "commercialstudies-2022-semester-1-specimen-paper",
