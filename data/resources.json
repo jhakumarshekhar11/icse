@@ -5364,7 +5364,7 @@
       "pages": 4,
       "size_kb": 73,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Computer Applications 2017. Covers java, array, constructor and switch case.",
       "tags": [
@@ -5381,7 +5381,8 @@
         "println",
         "number"
       ],
-      "minutes": 120
+      "minutes": 120,
+      "msFrom": 0
     },
     {
       "id": "economics-2017-specimen-paper",
