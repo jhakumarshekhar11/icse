@@ -2715,7 +2715,7 @@
       "pages": 6,
       "size_kb": 172,
       "added": "2026-10-14",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Commercial Studies.",
       "tags": [
@@ -2733,7 +2733,8 @@
         "competency based"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "commercialstudies-2024-specimen-paper",
