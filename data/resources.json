@@ -1656,7 +1656,7 @@
       "pages": 10,
       "size_kb": 289,
       "added": "2026-10-13",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Chemistry 2023",
       "tags": [
@@ -1674,7 +1674,8 @@
         "solution"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "chemistry-2025-specimen-paper",
