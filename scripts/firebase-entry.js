@@ -12,7 +12,7 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore, initializeFirestore, doc, collection, query, orderBy, limit, where,
-  setDoc, updateDoc, onSnapshot, serverTimestamp, deleteField, FieldPath
+  getDoc, setDoc, updateDoc, deleteDoc, runTransaction, onSnapshot, serverTimestamp, deleteField, FieldPath
 } from 'firebase/firestore';
 
 window.ICSE_FB = {
@@ -23,5 +23,5 @@ window.ICSE_FB = {
   reauthenticateWithCredential, EmailAuthProvider,
   applyActionCode, checkActionCode, verifyPasswordResetCode, confirmPasswordReset,
   getFirestore, initializeFirestore, doc, collection, query, orderBy, limit, where,
-  setDoc, updateDoc, onSnapshot, serverTimestamp, deleteField, FieldPath
+  getDoc, setDoc, updateDoc, deleteDoc, runTransaction, onSnapshot, serverTimestamp, deleteField, FieldPath
 };

@@ -500,6 +500,47 @@
       extListeners.delete(h);
     };
   }
+  function docRef(path) {
+    const segs = String(path || '').split('/').filter(Boolean);
+    if (!segs.length || segs.length % 2 !== 0) throw new Error('Invalid doc path');
+    return fb.doc(db, ...segs);
+  }
+  function isDbReady() {
+    return !!(user && db && fb && !verifyPending);
+  }
+  async function fsGetDoc(path) {
+    if (!isDbReady() || !fb.getDoc) throw new Error('Firestore SDK unavailable');
+    const snap = await fb.getDoc(docRef(path));
+    return { exists: snap.exists(), data: snap.exists() ? snap.data() : null, id: snap.id };
+  }
+  async function fsSetDoc(path, data, opts) {
+    if (!isDbReady() || !fb.setDoc) throw new Error('Firestore SDK unavailable');
+    return fb.setDoc(docRef(path), data, opts || undefined);
+  }
+  async function fsUpdateDoc(path, patch) {
+    if (!isDbReady() || !fb.updateDoc) throw new Error('Firestore SDK unavailable');
+    return fb.updateDoc(docRef(path), patch);
+  }
+  async function fsDeleteDoc(path) {
+    if (!isDbReady() || !fb.deleteDoc) throw new Error('Firestore SDK unavailable');
+    return fb.deleteDoc(docRef(path));
+  }
+  function fsDeleteField() {
+    return fb && fb.deleteField ? fb.deleteField() : null;
+  }
+  async function fsRunTransaction(fn) {
+    if (!isDbReady() || !fb.runTransaction) throw new Error('Firestore SDK unavailable');
+    return fb.runTransaction(db, async (tx) => fn({
+      getDoc: async (path) => {
+        const snap = await tx.get(docRef(path));
+        return { exists: snap.exists(), data: snap.exists() ? snap.data() : null, id: snap.id };
+      },
+      setDoc: (path, data, opts) => tx.set(docRef(path), data, opts || undefined),
+      updateDoc: (path, patch) => tx.update(docRef(path), patch),
+      deleteDoc: (path) => tx.delete(docRef(path)),
+      deleteField: () => fb.deleteField()
+    }));
+  }
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       if (!extListeners.size || rtPauseTimer) return;
@@ -601,7 +642,7 @@
     if (root.ICSE_FB) return Promise.resolve();
     if (!loadP) loadP = new Promise((res, rej) => {
       const s = document.createElement('script');
-      s.src = '/assets/vendor/firebase-lite.js?v=2';
+      s.src = '/assets/vendor/firebase-lite.js?v=3';
       s.onload = res;
       s.onerror = () => { loadP = null; initP = null; s.remove(); rej(new Error('load')); };
       document.head.appendChild(s);
@@ -1492,6 +1533,13 @@
     watchDoc,
     watchQuery,
     isRealtimeReady: () => canAttachExt(),
+    isDbReady,
+    getDoc: fsGetDoc,
+    setDoc: fsSetDoc,
+    updateDoc: fsUpdateDoc,
+    deleteDoc: fsDeleteDoc,
+    deleteField: fsDeleteField,
+    runTransaction: fsRunTransaction,
     setLiveBoardProvider: (fn) => { liveBoardProvider = typeof fn === 'function' ? fn : null; },
     getToken: async () => {
       if (!user) await init().catch(() => {});
