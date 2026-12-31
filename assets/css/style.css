@@ -1426,3 +1426,80 @@ html[data-theme="light"] .site-banner.sb-success { background: rgba(34, 197, 94,
 html[data-theme="light"] .site-banner.sb-warn { background: rgba(245, 158, 11, 0.12); }
 html[data-theme="light"] .site-banner.sb-urgent { background: rgba(239, 68, 68, 0.12); }
 html[data-theme="light"] .site-banner .sb-close:hover { background: rgba(0, 0, 0, 0.08); }
+
+/* ---------- Custom glass scrollbars (matches active theme & board accent) ---------- */
+:root {
+  --sb-track: transparent;
+  --sb-track-hover: rgba(var(--w), 0.04);
+  --sb-thumb: rgba(var(--glow-rgb, var(--w)), 0.36);
+  --sb-thumb-2: rgba(var(--w), 0.22);
+  --sb-thumb-hover: rgba(var(--glow-rgb, var(--w)), 0.65);
+  --sb-thumb-active: rgba(var(--glow-rgb, var(--w)), 0.88);
+}
+html[data-theme="light"] {
+  --sb-track-hover: rgba(0, 0, 0, 0.045);
+  --sb-thumb: rgba(var(--glow-rgb, var(--w)), 0.38);
+  --sb-thumb-2: rgba(0, 0, 0, 0.2);
+  --sb-thumb-hover: rgba(var(--glow-rgb, var(--w)), 0.64);
+  --sb-thumb-active: rgba(var(--glow-rgb, var(--w)), 0.84);
+}
+
+/* Firefox fallback: keep out of Chromium so ::-webkit-scrollbar renders gradients & padding */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--sb-thumb) var(--sb-track);
+  }
+}
+
+/* Chromium / Edge / Safari frosted-glass pill scrollbars */
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+*::-webkit-scrollbar-track {
+  background: var(--sb-track);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-track:hover {
+  background: var(--sb-track-hover);
+}
+*::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--sb-thumb), var(--sb-thumb-2)) content-box;
+  min-height: 36px;
+  min-width: 36px;
+}
+*::-webkit-scrollbar-thumb:horizontal {
+  background: linear-gradient(90deg, var(--sb-thumb), var(--sb-thumb-2)) content-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, var(--sb-thumb-hover), var(--sb-thumb)) content-box;
+}
+*::-webkit-scrollbar-thumb:horizontal:hover {
+  background: linear-gradient(90deg, var(--sb-thumb-hover), var(--sb-thumb)) content-box;
+}
+*::-webkit-scrollbar-thumb:active {
+  background: var(--sb-thumb-active) content-box;
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.dlg-card::-webkit-scrollbar,
+.mx-wrap::-webkit-scrollbar,
+.ex-list::-webkit-scrollbar,
+.ab-wrap::-webkit-scrollbar,
+.tbl-wrap::-webkit-scrollbar,
+.ar-lb-wrap::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.dlg-card::-webkit-scrollbar-track {
+  margin: 18px 0;
+}
