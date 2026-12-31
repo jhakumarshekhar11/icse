@@ -203,6 +203,7 @@
   let activeTabName = 'account';
 
   const MAX_WATCH_DUELS = 10;
+  const LB_DEBOUNCE_MS = 350;
   let lbWatchPeriod = '';
   let lbShardUnsubs = new Map();   // shardId -> unsub()
   let lbShardData = {};            // shardId -> raw doc data (only while live-attached)
@@ -210,12 +211,48 @@
   let lbLiveState = 'idle';        // 'idle' | 'live' | 'reconnecting' | 'error'
   let lbUpdatedAt = 0;
   let lbFlashTimer = 0;
+  let lbRenderTimer = 0;
+  let lbPendingChanges = new Set();
+  let lbLastPodiumSig = '';
   let lobbyUnsub = null;
   let lobbyLiveState = 'idle';
-  let duelWatchers = new Map();    // code -> { unsub, sources: Set<'list'|'focus'>, seenInitial: bool }
+  let lobbyPruneTimers = new Map(); // code -> timeoutId
+  let lobbyPruning = new Set();
+  let duelWatchers = new Map();    // code -> { unsub, sources: Set<'list'|'focus'>, seeded, hasData, lastData }
   let duelTickTimer = 0;
   let focusNotFound = false;
   let lbMetaTimer = 0;
+  const unreadDuelCodes = new Set();
+  const baseDocTitle = (typeof document !== 'undefined' && document.title) ? document.title : 'Student Hub';
+  const isPermErr = (err) => !!(err && (err.code === 'permission-denied' || err.status === 403));
+  const isNotFoundErr = (err) => !!(err && (err.code === 'not-found' || err.status === 404));
+  const sdkAvailable = () => !!(root.Account && root.Account.isDbReady && root.Account.isDbReady());
+
+  function syncUnreadDuelsUi() {
+    const n = unreadDuelCodes.size;
+    const tab = $('tabDuels');
+    if (tab) {
+      tab.classList.toggle('has-unread', n > 0);
+      if (n > 0) tab.setAttribute('data-unread', String(n));
+      else tab.removeAttribute('data-unread');
+      tab.setAttribute('aria-label', n > 0 ? `Duels (${n} unread)` : 'Duels');
+    }
+    if (typeof document !== 'undefined') {
+      document.title = (document.hidden && n > 0) ? `(${n}) ${baseDocTitle}` : baseDocTitle;
+    }
+  }
+  function markDuelUnread(code) {
+    if (!code) return;
+    const isHidden = typeof document !== 'undefined' && document.hidden;
+    if (activeTabName === 'duels' && !isHidden) return;
+    unreadDuelCodes.add(code);
+    syncUnreadDuelsUi();
+  }
+  function clearUnreadDuels() {
+    if (!unreadDuelCodes.size) return;
+    unreadDuelCodes.clear();
+    syncUnreadDuelsUi();
+  }
 
   const isGlobalFull = (d) => d && typeof d === 'object' && Object.keys(d).length >= 950;
   const fmtLiveAgo = (ms) => {
@@ -303,13 +340,16 @@
     duelWatchers.clear();
     clearInterval(lbMetaTimer); lbMetaTimer = 0;
     clearTimeout(lbFlashTimer); lbFlashTimer = 0;
+    clearTimeout(lbRenderTimer); lbRenderTimer = 0;
+    lbPendingChanges.clear();
     syncLiveBadges();
   }
 
   function resetHub() {
     stopAllWatches();
+    clearUnreadDuels();
     activeDuel = null; activeDuelCode = ''; focusNotFound = false;
-    lbData = {}; lbShardData = {}; lbPrevXp.clear(); lbUpdatedAt = 0;
+    lbData = {}; lbShardData = {}; lbPrevXp.clear(); lbUpdatedAt = 0; lbLastPodiumSig = '';
     Object.keys(lobbyData).forEach((k) => { delete lobbyData[k]; });
     ['duelFocus', 'duelCreatedBox', 'duelQrWrap'].forEach((id) => { const el = $(id); if (el) { el.hidden = true; if (id !== 'duelCreatedBox') el.innerHTML = ''; } });
     ['strangerLobbyList', 'myDuelsList', 'examHistoryList', 'lbBody', 'lbPodium'].forEach((id) => { const el = $(id); if (el) el.innerHTML = ''; });
@@ -374,6 +414,7 @@
       loadLeaderboard(false);
     } else if (name === 'duels') {
       stopLeaderboardWatch();
+      if (typeof document === 'undefined' || !document.hidden) clearUnreadDuels();
       renderMyDuels();
       loadLobby(false);
     } else {
@@ -827,7 +868,10 @@
     lbShardData = {};
     lbWatchPeriod = '';
     lbLiveState = 'idle';
+    lbLastPodiumSig = '';
     clearInterval(lbMetaTimer); lbMetaTimer = 0;
+    clearTimeout(lbRenderTimer); lbRenderTimer = 0;
+    lbPendingChanges.clear();
   }
 
   function updateLbMeta() {
@@ -841,6 +885,22 @@
         : 'Refreshing…';
     setRtPill('lbLiveBadge', activeTabName === 'leaderboard' ? lbLiveState : 'idle', badge);
     el.textContent = base;
+  }
+
+  function flushLbRender(merged, changed) {
+    lbData = merged;
+    lbUpdatedAt = Date.now();
+    lbLiveState = 'live';
+    LS.set(K.lbCache + boardIdFor(lbBoard), { t: lbUpdatedAt, v: merged });
+    renderLeaderboard(changed);
+    updateLbMeta();
+    $('lbBody').removeAttribute('aria-busy');
+    if (changed.size) {
+      clearTimeout(lbFlashTimer);
+      lbFlashTimer = setTimeout(() => {
+        $('lbBody').querySelectorAll('.lb-flash').forEach((tr) => tr.classList.remove('lb-flash'));
+      }, 1600);
+    }
   }
 
   function mergeLbShardsAndRender() {
@@ -859,19 +919,22 @@
     Object.entries(merged).forEach(([uid, v]) => {
       if (v && typeof v === 'object') lbPrevXp.set(uid, Number(v.xp) || 0);
     });
-    lbData = merged;
-    lbUpdatedAt = Date.now();
-    lbLiveState = 'live';
-    LS.set(K.lbCache + boardIdFor(lbBoard), { t: lbUpdatedAt, v: merged });
-    renderLeaderboard(changed);
-    updateLbMeta();
-    $('lbBody').removeAttribute('aria-busy');
-    if (changed.size) {
-      clearTimeout(lbFlashTimer);
-      lbFlashTimer = setTimeout(() => {
-        $('lbBody').querySelectorAll('.lb-flash').forEach((tr) => tr.classList.remove('lb-flash'));
-      }, 1600);
+    const isInitial = !lbUpdatedAt;
+    if (isInitial) {
+      clearTimeout(lbRenderTimer); lbRenderTimer = 0;
+      lbPendingChanges.clear();
+      flushLbRender(merged, changed);
+      return;
     }
+    lbData = merged;
+    changed.forEach((u) => lbPendingChanges.add(u));
+    if (lbRenderTimer) clearTimeout(lbRenderTimer);
+    lbRenderTimer = setTimeout(() => {
+      lbRenderTimer = 0;
+      const batch = new Set(lbPendingChanges);
+      lbPendingChanges.clear();
+      flushLbRender(lbData, batch);
+    }, LB_DEBOUNCE_MS);
   }
 
   function attachLbShard(shardId, shardIdx) {
@@ -966,26 +1029,81 @@
       }))
       .sort((a, b) => (b[lbSort] - a[lbSort]) || (b.xp - a.xp));
 
-    const pod = $('lbPodium'), meEl = $('lbMe');
+    const pod = $('lbPodium'), meEl = $('lbMe'), body = $('lbBody');
     const myIdx = uid ? rows.findIndex((r) => r.uid === uid) : -1;
     if (!rows.length) {
-      pod.innerHTML = ''; meEl.hidden = true;
-      $('lbBody').innerHTML = '<tr><td colspan="6" class="acc-empty">No students on this board yet. Press Sync to take the first place.</td></tr>';
+      pod.innerHTML = ''; lbLastPodiumSig = ''; meEl.hidden = true;
+      body.innerHTML = '<tr><td colspan="6" class="acc-empty">No students on this board yet. Press Sync to take the first place.</td></tr>';
       return;
     }
     // where you stand, even when you are not in the top 100 or not on this board yet
     meEl.hidden = false;
     meEl.textContent = myIdx >= 0 ? `Your rank: #${myIdx + 1} of ${rows.length} · ${rows[myIdx].xp} XP` : 'You are not on this board yet. Press Sync to join it.';
 
-    pod.innerHTML = rows.slice(0, 3).map((r, i) => `
-      <div class="pod-card r${i + 1}${uid && r.uid === uid ? ' me' : ''}${changedUids && changedUids.has(r.uid) ? ' lb-flash' : ''}">
-        <span class="pod-rank">#${i + 1} ${i === 0 ? 'Leader' : i === 1 ? 'Runner-up' : 'Third'}</span>
-        <span class="pod-name">${esc(r.n)}${uid && r.uid === uid ? ' (You)' : ''}</span>
-        <span class="pod-stat">${r.xp} XP · ${r.ex} exams · ${r.dw} duel wins</span>
-      </div>`).join('');
+    const top3 = rows.slice(0, 3);
+    const podSig = top3.map((r, i) => `${i}:${r.uid}:${r.n}:${r.xp}:${r.ex}:${r.dw}:${changedUids && changedUids.has(r.uid) ? 1 : 0}`).join('|');
+    if (podSig !== lbLastPodiumSig) {
+      lbLastPodiumSig = podSig;
+      pod.innerHTML = top3.map((r, i) => `
+        <div class="pod-card r${i + 1}${uid && r.uid === uid ? ' me' : ''}${changedUids && changedUids.has(r.uid) ? ' lb-flash' : ''}">
+          <span class="pod-rank">#${i + 1} ${i === 0 ? 'Leader' : i === 1 ? 'Runner-up' : 'Third'}</span>
+          <span class="pod-name">${esc(r.n)}${uid && r.uid === uid ? ' (You)' : ''}</span>
+          <span class="pod-stat">${r.xp} XP · ${r.ex} exams · ${r.dw} duel wins</span>
+        </div>`).join('');
+    }
+
+    const display = rows.slice(0, 100).map((r, i) => ({ r, i, gap: false }));
+    if (myIdx >= 100) {
+      display.push({ gap: true });
+      display.push({ r: rows[myIdx], i: myIdx, gap: false });
+    }
+
+    // In-place DOM patching when supported (preserves scroll/hover/focus on live ticks)
+    const canPatch = typeof body.insertBefore === 'function' && typeof body.children !== 'undefined';
+    if (canPatch) {
+      const existing = new Map();
+      [...body.querySelectorAll('tr[data-uid]')].forEach((tr) => existing.set(tr.getAttribute('data-uid'), tr));
+      if (existing.size) {
+        const keep = new Set();
+        let cursor = body.firstChild;
+        for (const item of display) {
+          if (item.gap) {
+            let gapTr = body.querySelector('tr[data-gap="1"]');
+            if (!gapTr) {
+              gapTr = document.createElement('tr');
+              gapTr.className = 'gap';
+              gapTr.setAttribute('data-gap', '1');
+              gapTr.innerHTML = '<td colspan="6">\u22ee</td>';
+            }
+            keep.add(gapTr);
+            if (gapTr !== cursor) body.insertBefore(gapTr, cursor);
+            else cursor = cursor.nextSibling;
+            continue;
+          }
+          const { r, i } = item;
+          const label = `${r.n}${uid && r.uid === uid ? ' (You)' : ''}`;
+          const cls = `${uid && r.uid === uid ? 'me' : ''}${changedUids && changedUids.has(r.uid) ? ' lb-flash' : ''}`.trim();
+          let tr = existing.get(r.uid);
+          if (!tr) {
+            tr = document.createElement('tr');
+            tr.setAttribute('data-uid', r.uid);
+            for (let c = 0; c < 6; c++) tr.appendChild(document.createElement('td'));
+          }
+          const cells = tr.children;
+          const vals = [`#${i + 1}`, label, String(r.xp), String(r.ex), String(r.dw), `${r.st}d`];
+          for (let c = 0; c < 6; c++) { if (cells[c].textContent !== vals[c]) cells[c].textContent = vals[c]; }
+          if (tr.className !== cls) tr.className = cls;
+          keep.add(tr);
+          if (tr !== cursor) body.insertBefore(tr, cursor);
+          else cursor = cursor.nextSibling;
+        }
+        [...body.children].forEach((ch) => { if (!keep.has(ch)) ch.remove(); });
+        return;
+      }
+    }
 
     const rowHtml = (r, i) => `
-      <tr class="${uid && r.uid === uid ? 'me' : ''}${changedUids && changedUids.has(r.uid) ? ' lb-flash' : ''}">
+      <tr data-uid="${esc(r.uid)}" class="${uid && r.uid === uid ? 'me' : ''}${changedUids && changedUids.has(r.uid) ? ' lb-flash' : ''}">
         <td>#${i + 1}</td>
         <td>${esc(r.n)}${uid && r.uid === uid ? ' (You)' : ''}</td>
         <td>${r.xp}</td>
@@ -994,8 +1112,8 @@
         <td>${r.st}d</td>
       </tr>`;
     let html = rows.slice(0, 100).map(rowHtml).join('');
-    if (myIdx >= 100) html += `<tr class="gap"><td colspan="6">\u22ee</td></tr>` + rowHtml(rows[myIdx], myIdx);
-    $('lbBody').innerHTML = html;
+    if (myIdx >= 100) html += `<tr class="gap" data-gap="1"><td colspan="6">\u22ee</td></tr>` + rowHtml(rows[myIdx], myIdx);
+    body.innerHTML = html;
   }
 
   const boardLabel = (period) => {
@@ -1089,6 +1207,8 @@
   /* ---------- Stranger Lobby (realtime 1-doc stream + Claim-Lock removal) ---------- */
   function stopLobbyWatch() {
     if (lobbyUnsub) { try { lobbyUnsub(); } catch { /* ignore */ } lobbyUnsub = null; }
+    lobbyPruneTimers.forEach((tid) => clearTimeout(tid));
+    lobbyPruneTimers.clear();
     lobbyLiveState = 'idle';
     setRtPill('lobbyLiveBadge', 'idle');
   }
@@ -1151,6 +1271,20 @@
   }
 
   async function addToLobby(code, item) {
+    if (sdkAvailable() && root.Account.updateDoc && root.Account.setDoc) {
+      try {
+        await root.Account.updateDoc('stats/duel-lobby', { _last: code, [code]: item });
+      } catch (err) {
+        if (isNotFoundErr(err)) {
+          await root.Account.setDoc('stats/duel-lobby', { _last: code, [code]: item }, { merge: true });
+        } else {
+          return false;
+        }
+      }
+      lobbyData[code] = item;
+      LS.set(K.lobbyCache, { t: Date.now(), v: lobbyData });
+      return true;
+    }
     const headers = await authHeaders(true);
     const url = `${DB_BASE}/stats/duel-lobby?updateMask.fieldPaths=_last&updateMask.fieldPaths=${encodeURIComponent(code)}`;
     const res = await fetch(url, {
@@ -1168,6 +1302,19 @@
   async function removeFromLobby(codes) {
     const list = (Array.isArray(codes) ? codes : [codes]).filter((c) => /^[a-z0-9]{6,10}$/.test(c));
     if (!list.length) return;
+    if (sdkAvailable() && root.Account.updateDoc && root.Account.deleteField) {
+      const del = root.Account.deleteField();
+      const patch = {};
+      list.forEach((c) => { patch[c] = del; });
+      try {
+        await root.Account.updateDoc('stats/duel-lobby', patch);
+      } catch (err) {
+        if (!isNotFoundErr(err)) throw err;
+      }
+      list.forEach((c) => delete lobbyData[c]);
+      LS.set(K.lobbyCache, { t: Date.now(), v: lobbyData });
+      return;
+    }
     const headers = await authHeaders(true);
     const mask = list.map((c) => `updateMask.fieldPaths=${encodeURIComponent(c)}`).join('&');
     const res = await fetch(`${DB_BASE}/stats/duel-lobby?${mask}`, {
@@ -1178,6 +1325,41 @@
     if (res.ok) {
       list.forEach((c) => delete lobbyData[c]);
       LS.set(K.lobbyCache, { t: Date.now(), v: lobbyData });
+    }
+  }
+
+  function scheduleLobbyPrune(staleCodes, uid) {
+    const staleSet = new Set(staleCodes);
+    // Cancel timers for entries that are already gone from a newer snapshot
+    [...lobbyPruneTimers.entries()].forEach(([code, tid]) => {
+      if (!staleSet.has(code)) { clearTimeout(tid); lobbyPruneTimers.delete(code); }
+    });
+    const own = [];
+    staleCodes.forEach((code) => {
+      if (lobbyPruning.has(code)) return;
+      const entry = lobbyData[code];
+      if (uid && entry && entry.cUid === uid) {
+        const pending = lobbyPruneTimers.get(code);
+        if (pending) { clearTimeout(pending); lobbyPruneTimers.delete(code); }
+        own.push(code);
+        return;
+      }
+      if (lobbyPruneTimers.has(code)) return;
+      // Random jitter (5s–20s) prevents thundering-herd duplicate PATCH writes across viewers
+      const delayMs = 5000 + Math.floor(Math.random() * 15000);
+      const tid = setTimeout(() => {
+        lobbyPruneTimers.delete(code);
+        const cur = lobbyData[code];
+        const nowSec = Math.floor(Date.now() / 1000);
+        if (!cur || nowSec - (Number(cur.at) || 0) <= LOBBY_TTL_SEC || lobbyPruning.has(code)) return;
+        lobbyPruning.add(code);
+        removeFromLobby([code]).catch(() => {}).finally(() => lobbyPruning.delete(code));
+      }, delayMs);
+      lobbyPruneTimers.set(code, tid);
+    });
+    if (own.length) {
+      own.forEach((c) => lobbyPruning.add(c));
+      removeFromLobby(own).catch(() => {}).finally(() => own.forEach((c) => lobbyPruning.delete(c)));
     }
   }
 
@@ -1202,7 +1384,7 @@
       })
       .sort((a, b) => (b.at || 0) - (a.at || 0));
 
-    if (stale.length && (!opts || opts.prune !== false)) removeFromLobby(stale).catch(() => {});
+    if (!opts || opts.prune !== false) scheduleLobbyPrune(stale, uid);
 
     if (!items.length) {
       el.innerHTML = '<p class="acc-empty">No open stranger duels right now. Post one from your completed timed exams below!</p>';
@@ -1316,7 +1498,10 @@
     if (!d) {
       if (storedEntry) {
         dropMyDuel(code);
-        if (isLiveUpdate || isFocused) toast(`Duel ${code.toUpperCase()} was deleted by its creator.`);
+        if (isLiveUpdate || isFocused) {
+          markDuelUnread(code);
+          toast(`Duel ${code.toUpperCase()} was deleted by its creator.`);
+        }
       }
       if (isFocused) {
         activeDuel = null;
@@ -1542,23 +1727,36 @@
     if (opts && opts.live && prev && prev.status !== next.status) {
       const upper = code.toUpperCase();
       if (prev.status === 'open' && next.status === 'claimed' && next.oUid !== me) {
+        markDuelUnread(code);
         toast(`${next.oName || 'Someone'} locked your duel ${upper}!`);
       } else if (prev.status === 'claimed' && next.status === 'open') {
+        markDuelUnread(code);
         toast(`Lock released on duel ${upper} — it's open again.`);
       } else if (next.status === 'done') {
+        markDuelUnread(code);
         toast(next.winnerUid === me ? `Duel ${upper} completed — you won!` : `Duel ${upper} completed! See the final score.`);
       }
     }
     return true;
   }
 
-  async function fetchDuel(code) {
+  async function fetchDuelWithMeta(code) {
     if (!DB_BASE) throw new Error('Firebase is not configured.');
     const headers = await authHeaders(false);
     const res = await fetch(`${DB_BASE}/duels/${encodeURIComponent(code)}`, { headers, cache: 'no-store' });
-    if (res.status === 404) return null;
+    if (res.status === 404) return { data: null, updateTime: '' };
     if (!res.ok) { const err = new Error(`Firestore ${res.status}`); err.status = res.status; throw err; }
-    return fromFsDoc(await res.json());
+    const raw = await res.json();
+    return { data: fromFsDoc(raw), updateTime: raw.updateTime || '' };
+  }
+
+  async function fetchDuel(code) {
+    if (sdkAvailable() && root.Account.getDoc) {
+      const snap = await root.Account.getDoc(`duels/${code}`);
+      return snap.exists ? snap.data : null;
+    }
+    const { data } = await fetchDuelWithMeta(code);
+    return data;
   }
 
   function showDuelVerifyPrompt(box, code) {
@@ -1635,32 +1833,54 @@
     if (!uid) { toast('Account still connecting—try again.'); return; }
 
     try {
-      const d = await fetchDuel(code);
-      if (!d) { toast('Duel no longer exists.'); removeFromLobby(code).catch(() => {}); renderLobby(); return; }
       const now = Math.floor(Date.now() / 1000);
-      const claimExpired = d.status === 'claimed' && now >= (Number(d.claimedAt) || 0) + CLAIM_TTL_SEC;
-      if (d.status === 'done' || (d.status === 'claimed' && !claimExpired && d.oUid !== uid)) {
-        toast('Another student already locked or finished this duel.');
-        removeFromLobby(code).catch(() => {});
-        renderLobby();
-        return;
-      }
-      if (d.cUid === uid) { openDuel(code); return; }
+      let d = null;
+      if (sdkAvailable() && root.Account.runTransaction) {
+        const outcome = await root.Account.runTransaction(async (tx) => {
+          const snap = await tx.getDoc(`duels/${code}`);
+          if (!snap.exists) return { state: 'missing' };
+          const cur = snap.data;
+          const claimExpired = cur.status === 'claimed' && now >= (Number(cur.claimedAt) || 0) + CLAIM_TTL_SEC;
+          if (cur.status === 'done' || (cur.status === 'claimed' && !claimExpired && cur.oUid !== uid)) {
+            return { state: 'taken' };
+          }
+          if (cur.cUid === uid) return { state: 'own' };
+          tx.updateDoc(`duels/${code}`, { status: 'claimed', oUid: uid, oName: nick, claimedAt: now });
+          return { state: 'ok', data: cur };
+        });
+        if (outcome.state === 'missing') { toast('Duel no longer exists.'); removeFromLobby(code).catch(() => {}); renderLobby(); return; }
+        if (outcome.state === 'taken') { toast('Another student already locked or finished this duel.'); removeFromLobby(code).catch(() => {}); renderLobby(); return; }
+        if (outcome.state === 'own') { openDuel(code); return; }
+        d = outcome.data;
+      } else {
+        const { data: fetched, updateTime } = await fetchDuelWithMeta(code);
+        d = fetched;
+        if (!d) { toast('Duel no longer exists.'); removeFromLobby(code).catch(() => {}); renderLobby(); return; }
+        const claimExpired = d.status === 'claimed' && now >= (Number(d.claimedAt) || 0) + CLAIM_TTL_SEC;
+        if (d.status === 'done' || (d.status === 'claimed' && !claimExpired && d.oUid !== uid)) {
+          toast('Another student already locked or finished this duel.');
+          removeFromLobby(code).catch(() => {});
+          renderLobby();
+          return;
+        }
+        if (d.cUid === uid) { openDuel(code); return; }
 
-      const headers = await authHeaders(true);
-      const mask = ['status', 'oUid', 'oName', 'claimedAt'].map((f) => `updateMask.fieldPaths=${f}`).join('&');
-      const res = await fetch(`${DB_BASE}/duels/${encodeURIComponent(code)}?${mask}`, {
-        method: 'PATCH',
-        headers,
-        body: JSON.stringify({
-          fields: { status: toFsVal('claimed'), oUid: toFsVal(uid), oName: toFsVal(nick), claimedAt: toFsVal(now) }
-        })
-      });
-      if (res.status === 403) { toast('Verify your email first to accept a duel.'); return; }
-      if (!res.ok) {
-        toast('Could not lock duel—someone else may have claimed it first.');
-        loadLobby(true);
-        return;
+        const headers = await authHeaders(true);
+        const mask = ['status', 'oUid', 'oName', 'claimedAt'].map((f) => `updateMask.fieldPaths=${f}`).join('&');
+        const precond = updateTime ? `&currentDocument.updateTime=${encodeURIComponent(updateTime)}` : '';
+        const res = await fetch(`${DB_BASE}/duels/${encodeURIComponent(code)}?${mask}${precond}`, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({
+            fields: { status: toFsVal('claimed'), oUid: toFsVal(uid), oName: toFsVal(nick), claimedAt: toFsVal(now) }
+          })
+        });
+        if (res.status === 403) { toast('Verify your email first to accept a duel.'); return; }
+        if (!res.ok) {
+          toast('Could not lock duel—someone else may have claimed it first.');
+          loadLobby(true);
+          return;
+        }
       }
       removeFromLobby(code).catch(() => {});
       activeDuel = Object.assign({}, d, { status: 'claimed', oUid: uid, oName: nick, claimedAt: now });
@@ -1674,24 +1894,34 @@
       startDuelTick();
       toast('Duel locked to you for 4 hours! Start the timed paper whenever ready.');
     } catch (e) {
-      toast(e && e.status === 403 ? 'Verify your email first to accept a duel.' : (e.message || 'Could not claim duel.'));
+      if (isPermErr(e)) { toast('Verify your email first to accept a duel.'); return; }
+      if (e && (e.code === 'aborted' || e.code === 'failed-precondition')) {
+        toast('Could not lock duel—someone else may have claimed it first.');
+        loadLobby(true);
+        return;
+      }
+      toast(e && e.message ? e.message : 'Could not claim duel.');
     }
   }
 
   async function releaseDuelClaim(code, d) {
     if (!ensureVerified('Verify your email first to release this lock.')) return;
     try {
-      const headers = await authHeaders(true);
-      const mask = ['status', 'oUid', 'oName', 'claimedAt'].map((f) => `updateMask.fieldPaths=${f}`).join('&');
-      const res = await fetch(`${DB_BASE}/duels/${encodeURIComponent(code)}?${mask}`, {
-        method: 'PATCH',
-        headers,
-        body: JSON.stringify({
-          fields: { status: toFsVal('open'), oUid: toFsVal(null), oName: toFsVal(''), claimedAt: toFsVal(0) }
-        })
-      });
-      if (res.status === 403) { toast('Verify your email first to release this lock.'); return; }
-      if (!res.ok) { toast('Could not release lock.'); return; }
+      if (sdkAvailable() && root.Account.updateDoc) {
+        await root.Account.updateDoc(`duels/${code}`, { status: 'open', oUid: null, oName: '', claimedAt: 0 });
+      } else {
+        const headers = await authHeaders(true);
+        const mask = ['status', 'oUid', 'oName', 'claimedAt'].map((f) => `updateMask.fieldPaths=${f}`).join('&');
+        const res = await fetch(`${DB_BASE}/duels/${encodeURIComponent(code)}?${mask}`, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({
+            fields: { status: toFsVal('open'), oUid: toFsVal(null), oName: toFsVal(''), claimedAt: toFsVal(0) }
+          })
+        });
+        if (res.status === 403) { toast('Verify your email first to release this lock.'); return; }
+        if (!res.ok) { toast('Could not release lock.'); return; }
+      }
       activeDuel = Object.assign({}, d, { status: 'open', oUid: null, oName: '', claimedAt: 0 });
       rememberDuel(code, activeDuel, { live: false });
       stopDuelTick();
@@ -1699,7 +1929,7 @@
       renderDuelFocus();
       toast('Lock released.');
     } catch (e) {
-      toast(e && e.status === 403 ? 'Verify your email first to release this lock.' : (e.message || 'Could not release lock.'));
+      toast(isPermErr(e) ? 'Verify your email first to release this lock.' : (e && e.message ? e.message : 'Could not release lock.'));
     }
   }
 
@@ -1852,12 +2082,16 @@
   async function deleteDuel(code) {
     if (!ensureVerified('Verify your email first to delete a duel.')) return;
     try {
-      const headers = await authHeaders(false);
-      const res = await fetch(`${DB_BASE}/duels/${encodeURIComponent(code)}`, { method: 'DELETE', headers });
-      if (res.status === 403) { toast('Could not delete duel. Verify your email and try again.'); return; }
-      if (!res.ok) {
-        toast('Could not delete duel. It may already be completed.');
-        return;
+      if (sdkAvailable() && root.Account.deleteDoc) {
+        await root.Account.deleteDoc(`duels/${code}`);
+      } else {
+        const headers = await authHeaders(false);
+        const res = await fetch(`${DB_BASE}/duels/${encodeURIComponent(code)}`, { method: 'DELETE', headers });
+        if (res.status === 403) { toast('Could not delete duel. Verify your email and try again.'); return; }
+        if (!res.ok) {
+          toast('Could not delete duel. It may already be completed.');
+          return;
+        }
       }
       await removeFromLobby(code).catch(() => {});
       releaseDuelWatch(code, 'focus');
@@ -1875,7 +2109,7 @@
       renderAccount();
       toast(`Duel ${code.toUpperCase()} deleted.`);
     } catch (e) {
-      toast(e && e.status === 403 ? 'Verify your email first to delete a duel.' : (e.message || 'Could not delete duel.'));
+      toast(isPermErr(e) ? 'Could not delete duel. Verify your email and try again.' : (e && e.message ? e.message : 'Could not delete duel. It may already be completed.'));
     }
   }
 
@@ -1890,17 +2124,21 @@
     const oMs = Math.max(0, Math.round(Number(attempt.usedMs) || 0));
 
     try {
-      const headers = await authHeaders(true);
-      const mask = ['status', 'oUid', 'oName', 'oScore', 'oMs'].map((f) => `updateMask.fieldPaths=${f}`).join('&');
-      const res = await fetch(`${DB_BASE}/duels/${encodeURIComponent(code)}?${mask}`, {
-        method: 'PATCH',
-        headers,
-        body: JSON.stringify({
-          fields: { status: toFsVal('done'), oUid: toFsVal(uid), oName: toFsVal(nick), oScore: toFsVal(oScore), oMs: toFsVal(oMs) }
-        })
-      });
-      if (res.status === 403) { toast('Verify your email first to submit your duel score.'); return; }
-      if (!res.ok) { toast('Could not submit duel score.'); return; }
+      if (sdkAvailable() && root.Account.updateDoc) {
+        await root.Account.updateDoc(`duels/${code}`, { status: 'done', oUid: uid, oName: nick, oScore, oMs });
+      } else {
+        const headers = await authHeaders(true);
+        const mask = ['status', 'oUid', 'oName', 'oScore', 'oMs'].map((f) => `updateMask.fieldPaths=${f}`).join('&');
+        const res = await fetch(`${DB_BASE}/duels/${encodeURIComponent(code)}?${mask}`, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({
+            fields: { status: toFsVal('done'), oUid: toFsVal(uid), oName: toFsVal(nick), oScore: toFsVal(oScore), oMs: toFsVal(oMs) }
+          })
+        });
+        if (res.status === 403) { toast('Verify your email first to submit your duel score.'); return; }
+        if (!res.ok) { toast('Could not submit duel score.'); return; }
+      }
       removeFromLobby(code).catch(() => {});
       activeDuel = Object.assign({}, d, { status: 'done', oUid: uid, oName: nick, oScore, oMs });
       rememberDuel(code, activeDuel, { live: false });
@@ -1909,7 +2147,7 @@
       renderDuelFocus();
       toast('Duel completed! Your XP and duel win are auto-syncing to the leaderboards.');
     } catch (e) {
-      toast(e && e.status === 403 ? 'Verify your email first to submit your duel score.' : (e.message || 'Could not submit duel score.'));
+      toast(isPermErr(e) ? 'Verify your email first to submit your duel score.' : (e && e.message ? e.message : 'Could not submit duel score.'));
     }
   }
 
@@ -1956,19 +2194,23 @@
     };
 
     try {
-      const headers = await authHeaders(true);
-      const res = await fetch(`${DB_BASE}/duels?documentId=${encodeURIComponent(code)}`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ fields: Object.fromEntries(Object.entries(payload).map(([k, v]) => [k, toFsVal(v)])) })
-      });
-      if (res.status === 403) {
-        toast('Verify your email first to create a duel.');
-        return;
-      }
-      if (!res.ok) {
-        toast('Could not create the duel. Check your connection and try again.');
-        return;
+      if (sdkAvailable() && root.Account.setDoc) {
+        await root.Account.setDoc(`duels/${code}`, payload);
+      } else {
+        const headers = await authHeaders(true);
+        const res = await fetch(`${DB_BASE}/duels?documentId=${encodeURIComponent(code)}`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ fields: Object.fromEntries(Object.entries(payload).map(([k, v]) => [k, toFsVal(v)])) })
+        });
+        if (res.status === 403) {
+          toast('Verify your email first to create a duel.');
+          return;
+        }
+        if (!res.ok) {
+          toast('Could not create the duel. Check your connection and try again.');
+          return;
+        }
       }
       let listed = true;
       if (isPublic) {
@@ -2102,6 +2344,13 @@
   root.addEventListener('account:lb-synced', () => {
     if (!panels.leaderboard.hidden && lbLiveState !== 'live') loadLeaderboard(true);
   });
+
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && activeTabName === 'duels') clearUnreadDuels();
+      syncUnreadDuelsUi();
+    });
+  }
 
   loadResources().then(() => {
     syncGate();

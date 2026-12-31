@@ -1129,3 +1129,25 @@
   .acc-table tr.lb-flash, .pod-card.lb-flash { animation: none; }
 }
 
+/* ---------- Unread Duel Indicator ---------- */
+.acc-tab { position: relative; }
+.acc-tab.has-unread::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 0 2px var(--bg, #000), 0 0 8px rgba(74, 222, 128, 0.75);
+}
+:root[data-theme="light"] .acc-tab.has-unread::after {
+  background: #0f7a43;
+  box-shadow: 0 0 0 2px #fff;
+}
+@media (max-width: 640px) {
+  .acc-tab.has-unread::after { top: 6px; right: 10px; }
+}
+
+
