@@ -20,6 +20,10 @@
 /data/*
   Cache-Control: public, max-age=300, stale-while-revalidate=3600
 
+/data/banner.json
+  ! Cache-Control
+  Cache-Control: no-store
+
 /pdfs/*
   Cache-Control: private, no-cache
   X-Robots-Tag: noindex, nofollow
