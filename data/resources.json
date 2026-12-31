@@ -5470,7 +5470,7 @@
       "pages": 7,
       "size_kb": 130,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Chemistry 2017. Covers sulphuric acid, alkane, electrolysis and periodic table.",
       "tags": [
@@ -5487,7 +5487,9 @@
         "iron",
         "member"
       ],
-      "minutes": 120
+      "minutes": 120,
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "physical-education-2023-specimen-paper",
