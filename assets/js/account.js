@@ -249,9 +249,7 @@
     }
     if (snap.metadata.hasPendingWrites) return;
     applyRemote(remote, false);
-    emit('account:data', { remote: true });
-    scheduleLbAutoSync(1800);
-    setStatus('synced');
+    if (status !== 'offline') setStatus('synced');
   }
   // Only a real network problem counts as offline. Anything else (no database yet, rules not published,
   // API not enabled or blocked by the key's restrictions) is a setup problem and is shown as such.
@@ -406,116 +404,9 @@
     emit('account:data', { progress: true });
   }
 
-  /* ---------- Shared realtime listener manager (reused by acc.js) ---------- */
-  const extListeners = new Set();
-  const RT_PAUSE_MS = 60 * 1000;
-  let rtPauseTimer = 0, rtPaused = false, liveBoardProvider = null;
-
-  function canAttachExt() {
-    return !!(user && db && fb && !verifyPending && !rtPaused);
-  }
-  function attachExt(h) {
-    if (h.unsub || h.disposed || !canAttachExt()) return;
-    try { h.unsub = h.start(); }
-    catch (err) { if (h.onError) h.onError(err); }
-  }
-  function detachExt(h) {
-    if (h.unsub) { try { h.unsub(); } catch (e) { /* ignore */ } h.unsub = null; }
-  }
-  function clearExternalListeners() {
-    clearTimeout(rtPauseTimer); rtPauseTimer = 0; rtPaused = false;
-    extListeners.forEach((h) => { h.disposed = true; detachExt(h); });
-    extListeners.clear();
-  }
-  function resumeExternalListeners() {
-    clearTimeout(rtPauseTimer); rtPauseTimer = 0;
-    const wasPaused = rtPaused;
-    rtPaused = false;
-    extListeners.forEach(attachExt);
-    if (wasPaused) emit('account:realtime', { active: true });
-  }
-  function pauseExternalListeners() {
-    if (rtPaused) return;
-    rtPaused = true;
-    extListeners.forEach(detachExt);
-    emit('account:realtime', { active: false, paused: true });
-  }
-  function watchDoc(path, onData, onError) {
-    const segs = String(path || '').split('/').filter(Boolean);
-    if (!segs.length || segs.length % 2 !== 0) {
-      if (onError) onError(new Error('Invalid doc path'));
-      return () => {};
-    }
-    const h = {
-      disposed: false,
-      unsub: null,
-      onError,
-      start: () => fb.onSnapshot(
-        fb.doc(db, ...segs),
-        (snap) => { if (!h.disposed && onData) onData(snap.exists() ? snap.data() : null, { exists: snap.exists(), fromCache: !!(snap.metadata && snap.metadata.fromCache), hasPendingWrites: !!(snap.metadata && snap.metadata.hasPendingWrites), id: snap.id }); },
-        (err) => { if (!h.disposed && onError) onError(err); }
-      )
-    };
-    extListeners.add(h);
-    attachExt(h);
-    return () => {
-      if (h.disposed) return;
-      h.disposed = true;
-      detachExt(h);
-      extListeners.delete(h);
-    };
-  }
-  function watchQuery(colPath, buildConstraints, onDocs, onError) {
-    const segs = String(colPath || '').split('/').filter(Boolean);
-    if (!segs.length || segs.length % 2 === 0) {
-      if (onError) onError(new Error('Invalid collection path'));
-      return () => {};
-    }
-    const h = {
-      disposed: false,
-      unsub: null,
-      onError,
-      start: () => {
-        const ref = fb.collection(db, ...segs);
-        const cs = typeof buildConstraints === 'function' ? (buildConstraints(fb) || []) : [];
-        const q = cs.length ? fb.query(ref, ...cs) : ref;
-        return fb.onSnapshot(
-          q,
-          (snap) => {
-            if (h.disposed || !onDocs) return;
-            const list = [];
-            snap.forEach((d) => list.push(Object.assign({ _id: d.id }, d.data())));
-            onDocs(list, { fromCache: !!(snap.metadata && snap.metadata.fromCache), size: snap.size });
-          },
-          (err) => { if (!h.disposed && onError) onError(err); }
-        );
-      }
-    };
-    extListeners.add(h);
-    attachExt(h);
-    return () => {
-      if (h.disposed) return;
-      h.disposed = true;
-      detachExt(h);
-      extListeners.delete(h);
-    };
-  }
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') {
-      if (!extListeners.size || rtPauseTimer) return;
-      rtPauseTimer = setTimeout(() => {
-        rtPauseTimer = 0;
-        if (document.visibilityState === 'hidden') pauseExternalListeners();
-      }, RT_PAUSE_MS);
-    } else {
-      resumeExternalListeners();
-    }
-  });
-
   function endSession() {
     const synced = !!LS.get(K.uid);   // data has reached the account from this browser at least once
     if (unsub) { unsub(); unsub = null; }
-    clearExternalListeners();
     user = null; mirror = null; initialDone = false; docExists = false; dirtyBefore = false; verifyPending = false;
     clearTimeout(flushTimer); flushTimer = 0; clearTimeout(retryTimer);
     if (synced) wipeLocal();
@@ -524,7 +415,6 @@
     if (root.icseTrack) root.icseTrack.user('guest');
     renderNav(); closeMenu();
     emit('account:state', { user: null });
-    emit('account:realtime', { active: false });
   }
 
   // Email and password accounts must confirm their email before anything is saved to the account
@@ -551,17 +441,13 @@
     renderNav(); closeDialog();
     if (needsVerify(u)) {
       verifyPending = true; dirtyBefore = true;   // what is on this device is merged in once the email is confirmed
-      extListeners.forEach(detachExt);
       setStatus('verify');
       emit('account:state', { user: publicUser() });
-      emit('account:realtime', { active: false });
       return;
     }
     verifyPending = false;
     unsub = fb.onSnapshot(fb.doc(db, 'users', u.uid), onSnap, onSnapError);
-    resumeExternalListeners();
     emit('account:state', { user: publicUser() });
-    emit('account:realtime', { active: true });
   }
   async function checkVerified(manual) {
     if (!user || !verifyPending || !auth) return;
@@ -601,7 +487,7 @@
     if (root.ICSE_FB) return Promise.resolve();
     if (!loadP) loadP = new Promise((res, rej) => {
       const s = document.createElement('script');
-      s.src = '/assets/vendor/firebase-lite.js?v=2';
+      s.src = '/assets/vendor/firebase-lite.js';
       s.onload = res;
       s.onerror = () => { loadP = null; initP = null; s.remove(); rej(new Error('load')); };
       document.head.appendChild(s);
@@ -1336,45 +1222,26 @@
         try {
           if (!token) token = await user.getIdToken();
           // the board, not this device, holds the current entry: another device may be ahead
-          let bid = boardId, prev = null;
-          const liveMap = (opts && opts.liveBoards) || (typeof liveBoardProvider === 'function' ? liveBoardProvider() : null) || null;
+          let bid = boardId, docJson = null;
           if (allTime) {
             // all-time board: your entry's document, or the first one that still has room
             for (let i = 1; i <= 4; i++) {
               bid = i === 1 ? 'global' : `global-${i}`;
-              const liveShard = liveMap && Object.prototype.hasOwnProperty.call(liveMap, bid) ? liveMap[bid] : undefined;
-              if (liveShard !== undefined) {
-                const rawPrev = liveShard && liveShard[uid];
-                if (rawPrev || Object.keys(liveShard || {}).length < 950) {
-                  prev = rawPrev && typeof rawPrev === 'object' ? { n: String(rawPrev.n || ''), xp: Number(rawPrev.xp) || 0, ex: Number(rawPrev.ex) || 0, dw: Number(rawPrev.dw) || 0, st: Number(rawPrev.st) || 0, at: Number(rawPrev.at) || 0 } : null;
-                  break;
-                }
-                if (i === 4) throw new Error('all-time board full');
-                continue;
-              }
               const r = await fetch(`${base}/leaderboards/${bid}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
-              if (r.status === 404) { prev = null; break; }
+              if (r.status === 404) { docJson = null; break; }
               if (!r.ok) throw new Error('read failed');
-              const docJson = await r.json();
-              const f = ((((docJson.fields || {})[uid] || {}).mapValue || {}).fields || null);
-              prev = f && { n: f.n.stringValue, xp: Number(f.xp.integerValue), ex: Number(f.ex.integerValue), dw: Number(f.dw.integerValue), st: Number(f.st.integerValue), at: Number(f.at.integerValue) };
-              if (f || Object.keys(docJson.fields || {}).length < 950) break;
+              docJson = await r.json();
+              if ((docJson.fields || {})[uid] || Object.keys(docJson.fields || {}).length < 950) break;
               if (i === 4) throw new Error('all-time board full');
             }
           } else {
-            const liveDoc = liveMap && Object.prototype.hasOwnProperty.call(liveMap, bid) ? liveMap[bid] : undefined;
-            if (liveDoc !== undefined) {
-              const rawPrev = liveDoc && liveDoc[uid];
-              prev = rawPrev && typeof rawPrev === 'object' ? { n: String(rawPrev.n || ''), xp: Number(rawPrev.xp) || 0, ex: Number(rawPrev.ex) || 0, dw: Number(rawPrev.dw) || 0, st: Number(rawPrev.st) || 0, at: Number(rawPrev.at) || 0 } : null;
-            } else {
-              const r = await fetch(`${base}/leaderboards/${encodeURIComponent(bid)}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
-              if (!r.ok && r.status !== 404) { failed++; continue; }
-              const docJson = r.ok ? await r.json() : null;
-              const f = docJson ? ((((docJson.fields || {})[uid] || {}).mapValue || {}).fields || null) : null;
-              prev = f && { n: f.n.stringValue, xp: Number(f.xp.integerValue), ex: Number(f.ex.integerValue), dw: Number(f.dw.integerValue), st: Number(f.st.integerValue), at: Number(f.at.integerValue) };
-            }
+            const r = await fetch(`${base}/leaderboards/${encodeURIComponent(bid)}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+            if (!r.ok && r.status !== 404) { failed++; continue; }
+            docJson = r.ok ? await r.json() : null;
           }
           const url = `${base}/leaderboards/${encodeURIComponent(bid)}`;
+          const f = docJson ? ((((docJson.fields || {})[uid] || {}).mapValue || {}).fields || null) : null;
+          const prev = f && { n: f.n.stringValue, xp: Number(f.xp.integerValue), ex: Number(f.ex.integerValue), dw: Number(f.dw.integerValue), st: Number(f.st.integerValue), at: Number(f.at.integerValue) };
 
           const want = prev ? { xp: Math.max(prev.xp, xp), ex: Math.max(prev.ex, ex), dw: Math.max(prev.dw, dw) } : { xp, ex, dw };
           const entry = {
@@ -1489,10 +1356,6 @@
       return cleanGoals;
     },
     syncLeaderboards,
-    watchDoc,
-    watchQuery,
-    isRealtimeReady: () => canAttachExt(),
-    setLiveBoardProvider: (fn) => { liveBoardProvider = typeof fn === 'function' ? fn : null; },
     getToken: async () => {
       if (!user) await init().catch(() => {});
       return user ? user.getIdToken() : null;
