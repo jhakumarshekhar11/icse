@@ -2336,7 +2336,7 @@
       "pages": 11,
       "size_kb": 301,
       "added": "2026-10-13",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Mathematics 2023",
       "tags": [
@@ -2354,7 +2354,8 @@
         "𝑥"
       ],
       "minutes": 180,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "maths-2025-specimen-paper",
