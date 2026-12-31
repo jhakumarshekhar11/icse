@@ -6419,7 +6419,7 @@
       "pages": 5,
       "size_kb": 345,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Physics 2018. Covers sound, lens, specific heat capacity and echo.",
       "tags": [
@@ -6430,7 +6430,9 @@
         "pulley",
         "latent heat"
       ],
-      "minutes": 120
+      "minutes": 120,
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "englishlang-2027-question-bank",
