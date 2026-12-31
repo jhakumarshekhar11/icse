@@ -1934,17 +1934,6 @@
     queue();
   }
 
-  /* ---------- Student Hub announcement banner ---------- */
-  const hubBanner = document.getElementById('hubBanner');
-  let hubSeen = false;
-  try { hubSeen = !!localStorage.getItem('icse:hubBannerDismissed'); } catch { /* storage blocked: show the banner, never stop the page */ }
-  if (hubBanner && !hubSeen) {
-    hubBanner.hidden = false;
-    document.getElementById('hubBannerClose')?.addEventListener('click', () => {
-      hubBanner.hidden = true;
-      try { localStorage.setItem('icse:hubBannerDismissed', '1'); } catch {}
-    });
-  }
   
   /* ---------- init ---------- */
   (async function init() {
