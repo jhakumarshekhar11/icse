@@ -2663,7 +2663,7 @@
       "pages": 6,
       "size_kb": 35,
       "added": "2026-10-14",
-      "updated": "2026-11-05",
+      "updated": "2027-01-01",
       "downloads": 0,
       "description": "Specimen paper of Commercial Studies 2022",
       "tags": [
@@ -2681,7 +2681,8 @@
         "cash"
       ],
       "minutes": 90,
-      "marks": 40
+      "marks": 40,
+      "msFrom": 0
     },
     {
       "id": "economics-2023-specimen-paper",
