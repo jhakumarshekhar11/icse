@@ -21,8 +21,9 @@
 
   /* ---------- storage ---------- */
   const K = {
-    saved: 'icse:saved', hist: 'icse:exam:history', prog: 'icse:progress', page: 'icse:page:',
+    saved: 'icse:saved', hist: 'icse:exam:history', prog: 'icse:progress', page: 'icse:page:', duels: 'icse:duels:mine',
     theme: 'icse:theme', sort: 'icse:sort', view: 'icse:view', beep: 'icse:exam:beep',
+    life: 'icse:lb:life', nick: 'icse:nick', subjects: 'icse:subjects', goals: 'icse:goals',
     hint: 'icse:acct', uid: 'icse:acct:uid', queue: 'icse:acct:queue'
   };
   const LS = {
@@ -38,7 +39,7 @@
   const canon = (v) => JSON.stringify(v, (k, x) => (isObj(x) ? Object.keys(x).sort().reduce((o, key) => { o[key] = x[key]; return o; }, {}) : x));
   const eq = (a, b) => canon(a) === canon(b);
   const emit = (name, detail) => root.dispatchEvent(new CustomEvent(name, { detail }));
-  const DOMAINS = ['saved', 'history', 'progress', 'prefs'];
+  const DOMAINS = ['saved', 'history', 'progress', 'prefs', 'duels'];
   // Firestore rejects field names that start and end with "__" (the admin preview uses "__preview__"), and empty ones
   const okKey = (k) => typeof k === 'string' && k.length > 0 && k.length < 200 && !/^__.*__$/.test(k) && k.indexOf('/') < 0;
 
@@ -65,8 +66,30 @@
     const s = jget(K.sort, null); if (typeof s === 'string') prefs.sort = s;
     const vw = jget(K.view, null); if (vw === 'grid' || vw === 'list') prefs.view = vw;
     const b = LS.get(K.beep); if (b === '0' || b === '1') prefs.beep = b === '1';
-    return { saved, history, progress, prefs };
+    const lf = jget(K.life, null); if (isObj(lf)) prefs.life = lf;
+    const nk = LS.get(K.nick); if (typeof nk === 'string' && /^[A-Za-z0-9_-]{3,20}$/.test(nk)) prefs.nick = nk;
+    const subs = jget(K.subjects, null);
+    if (Array.isArray(subs)) {
+      const cleanSubs = [...new Set(subs.filter((x) => typeof x === 'string' && okKey(x)))].sort();
+      if (cleanSubs.length) prefs.subjects = cleanSubs;
+    }
+    const gl = jget(K.goals, null);
+    if (isObj(gl)) {
+      const cleanGoals = {};
+      Object.entries(gl).forEach(([k, v]) => {
+        const n = Math.round(Number(v));
+        if (okKey(k) && Number.isFinite(n) && n >= 1 && n <= 100) cleanGoals[k] = n;
+      });
+      if (Object.keys(cleanGoals).length) prefs.goals = cleanGoals;
+    }
+    const duels = {};
+    (jget(K.duels, []) || []).forEach((d) => { if (d && okKey(d.code) && d.rid) duels[d.code] = d; });
+    return { saved, history, progress, prefs, duels };
   }
+
+  // Lifetime totals for the all-time board: the capped history/duel lists can't hold them, so they are kept
+  // (and synced with the account) as one object; whichever copy has counted more wins as a whole.
+  const lifeRank = (l) => (isObj(l) ? (l.ex | 0) + (l.dw | 0) + (l.pl | 0) : -1);
 
   function writeLocal(target, cur) {
     const App = root.App, Exam = root.Exam;
@@ -90,18 +113,56 @@
     if (tp.theme && tp.theme !== cp.theme && root.IcseTheme) root.IcseTheme.set(tp.theme);
     if (tp.sort && tp.sort !== cp.sort) { jset(K.sort, tp.sort); if (App && App.applyPrefs) App.applyPrefs({ sort: tp.sort }); }
     if ((tp.view === 'grid' || tp.view === 'list') && tp.view !== cp.view) { jset(K.view, tp.view); if (App && App.applyPrefs) App.applyPrefs({ view: tp.view }); }
+    if (isObj(tp.life) && lifeRank(tp.life) > lifeRank(cp.life)) jset(K.life, tp.life);
     if (typeof tp.beep === 'boolean' && tp.beep !== cp.beep) LS.set(K.beep, tp.beep ? '1' : '0');
+    if (typeof tp.nick === 'string' && /^[A-Za-z0-9_-]{3,20}$/.test(tp.nick) && tp.nick !== cp.nick) { LS.set(K.nick, tp.nick); emit('account:data', { nick: tp.nick }); }
+    const normSubs = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string' && okKey(x)))].sort() : []);
+    const remSubs = normSubs(tp.subjects), curSubs = normSubs(cp.subjects);
+    if (!eq(remSubs, curSubs)) {
+      remSubs.length ? jset(K.subjects, remSubs) : LS.del(K.subjects);
+      emit('account:data', { subjects: remSubs });
+    }
+    const normGoals = (v) => {
+      const o = {};
+      if (isObj(v)) Object.entries(v).forEach(([k, val]) => {
+        const n = Math.round(Number(val));
+        if (okKey(k) && Number.isFinite(n) && n >= 1 && n <= 100) o[k] = n;
+      });
+      return o;
+    };
+    const remGoals = normGoals(tp.goals), curGoals = normGoals(cp.goals);
+    if (!eq(remGoals, curGoals)) {
+      Object.keys(remGoals).length ? jset(K.goals, remGoals) : LS.del(K.goals);
+      emit('account:data', { goals: remGoals });
+    }
+    if (!eq(cur.duels || {}, target.duels || {})) {
+      const list = Object.values(target.duels || {}).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 50);
+      jset(K.duels, list);
+      emit('account:data', { duels: true });
+    }
   }
 
   /* ---------- merge, diff, queue ---------- */
   function union(loc, rem) {
     const progress = Object.assign({}, loc.progress);
     Object.entries(rem.progress).forEach(([rid, v]) => { if (!progress[rid] || (v.at || 0) >= (progress[rid].at || 0)) progress[rid] = v; });
+    const mergedPrefs = Object.assign({}, loc.prefs, rem.prefs);
+    if (loc.prefs.life || rem.prefs.life) {
+      mergedPrefs.life = lifeRank(rem.prefs.life) > lifeRank(loc.prefs.life) ? rem.prefs.life : loc.prefs.life;
+    }
+    if (loc.prefs.goals || rem.prefs.goals) {
+      mergedPrefs.goals = Object.assign({}, loc.prefs.goals, rem.prefs.goals);
+    }
     return {
       saved: Object.assign({}, loc.saved, rem.saved),
       history: Object.assign({}, loc.history, rem.history),
       progress,
-      prefs: Object.assign({}, loc.prefs, rem.prefs)
+      prefs: mergedPrefs,
+      // a finished duel is never replaced by an older unfinished copy
+      duels: Object.entries(rem.duels || {}).reduce((all, [k, v]) => {
+        if (!(all[k] && all[k].status === 'done' && v.status !== 'done')) all[k] = v;
+        return all;
+      }, Object.assign({}, loc.duels || {}))
     };
   }
   function trim(state) {
@@ -109,6 +170,8 @@
     state.progress = {}; prog.slice(0, OPT.maxProgress).forEach(([rid, v]) => { state.progress[rid] = v; });
     const hist = Object.values(state.history).sort((a, b) => (b.at || 0) - (a.at || 0));
     state.history = {}; hist.slice(0, OPT.maxHistory).forEach((a) => { state.history[a.id] = a; });
+    const dl = Object.values(state.duels || {}).sort((a, b) => (b.at || 0) - (a.at || 0));
+    state.duels = {}; dl.slice(0, 50).forEach((d) => { state.duels[d.code] = d; });
     return state;
   }
   function diff(from, to) {
@@ -141,11 +204,16 @@
   const hint = () => jget(K.hint, null);
   const signedIn = () => !!user || !!hint();
 
-  function setStatus(s) { status = s; if (s === 'synced') lastSync = Date.now(); renderMenu(); }
+  function setStatus(s) {
+    status = s;
+    if (s === 'synced') lastSync = Date.now();
+    renderMenu();
+    emit('account:status', { status: s, lastSync });
+  }
 
   function remoteOf(snap) {
     const d = snap.exists() ? snap.data() : {};
-    return { saved: objOf(d.saved), history: objOf(d.history), progress: objOf(d.progress), prefs: objOf(d.prefs) };
+    return { saved: objOf(d.saved), history: objOf(d.history), progress: objOf(d.progress), prefs: objOf(d.prefs), duels: objOf(d.duels) };
   }
 
   // Bring this browser to the account's state (plus anything still waiting in the queue), and queue
@@ -176,11 +244,14 @@
       }
       emit('account:data', { progress: true });
       scheduleFlush(300);
+      scheduleLbAutoSync(2000);
       return;
     }
     if (snap.metadata.hasPendingWrites) return;
     applyRemote(remote, false);
-    if (status !== 'offline') setStatus('synced');
+    emit('account:data', { remote: true });
+    scheduleLbAutoSync(1800);
+    setStatus('synced');
   }
   // Only a real network problem counts as offline. Anything else (no database yet, rules not published,
   // API not enabled or blocked by the key's restrictions) is a setup problem and is shown as such.
@@ -205,7 +276,8 @@
   const later = () => setTimeout(scan, 0);
   root.addEventListener('icse:saved', later);
   root.addEventListener('icse:pref', later);
-  root.addEventListener('exam:history', later);
+  root.addEventListener('exam:history', () => { later(); scheduleLbAutoSync(1500); });
+  root.addEventListener('icse:duels', () => { later(); scheduleLbAutoSync(1500); });
 
   function scheduleFlush(ms) {
     if (flushTimer || !user || !initialDone) return;
@@ -296,7 +368,8 @@
     later();
     // Just reached the last page for the first time (not a 1-page file, and signed in, since that's
     // the only state where "Continue where you left off" shows this paper at all): line up the question.
-    if (signedIn() && n > 1 && d.p >= n && prevP < n && res && !askedFinished.has(d.rid)) {
+    const examOn = root.Exam && root.Exam.active && root.Exam.active();   // never interrupt a running exam
+    if (signedIn() && !examOn && n > 1 && d.p >= n && prevP < n && res && !askedFinished.has(d.rid)) {
       askedFinished.add(d.rid);
       pendingAsk = { rid: d.rid, title: res.title, timer: setTimeout(() => { pendingAsk = null; offerDrop(d.rid, res.title); }, 600) };
     }
@@ -321,7 +394,7 @@
   }
 
   function wipeLocal() {
-    [K.saved, K.hist, K.prog, K.hint, K.uid, K.queue].forEach(LS.del);
+    [K.saved, K.hist, K.prog, K.duels, K.life, K.nick, K.subjects, K.goals, K.hint, K.uid, K.queue].forEach(LS.del);
     try {
       const gone = [];
       for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); if (key && key.indexOf(K.page) === 0) gone.push(key); }
@@ -333,9 +406,157 @@
     emit('account:data', { progress: true });
   }
 
+  /* ---------- Shared realtime listener manager (reused by acc.js) ---------- */
+  const extListeners = new Set();
+  const RT_PAUSE_MS = 60 * 1000;
+  let rtPauseTimer = 0, rtPaused = false, liveBoardProvider = null;
+
+  function canAttachExt() {
+    return !!(user && db && fb && !verifyPending && !rtPaused);
+  }
+  function attachExt(h) {
+    if (h.unsub || h.disposed || !canAttachExt()) return;
+    try { h.unsub = h.start(); }
+    catch (err) { if (h.onError) h.onError(err); }
+  }
+  function detachExt(h) {
+    if (h.unsub) { try { h.unsub(); } catch (e) { /* ignore */ } h.unsub = null; }
+  }
+  function clearExternalListeners() {
+    clearTimeout(rtPauseTimer); rtPauseTimer = 0; rtPaused = false;
+    extListeners.forEach((h) => { h.disposed = true; detachExt(h); });
+    extListeners.clear();
+  }
+  function resumeExternalListeners() {
+    clearTimeout(rtPauseTimer); rtPauseTimer = 0;
+    const wasPaused = rtPaused;
+    rtPaused = false;
+    extListeners.forEach(attachExt);
+    if (wasPaused) emit('account:realtime', { active: true });
+  }
+  function pauseExternalListeners() {
+    if (rtPaused) return;
+    rtPaused = true;
+    extListeners.forEach(detachExt);
+    emit('account:realtime', { active: false, paused: true });
+  }
+  function watchDoc(path, onData, onError) {
+    const segs = String(path || '').split('/').filter(Boolean);
+    if (!segs.length || segs.length % 2 !== 0) {
+      if (onError) onError(new Error('Invalid doc path'));
+      return () => {};
+    }
+    const h = {
+      disposed: false,
+      unsub: null,
+      onError,
+      start: () => fb.onSnapshot(
+        fb.doc(db, ...segs),
+        (snap) => { if (!h.disposed && onData) onData(snap.exists() ? snap.data() : null, { exists: snap.exists(), fromCache: !!(snap.metadata && snap.metadata.fromCache), hasPendingWrites: !!(snap.metadata && snap.metadata.hasPendingWrites), id: snap.id }); },
+        (err) => { if (!h.disposed && onError) onError(err); }
+      )
+    };
+    extListeners.add(h);
+    attachExt(h);
+    return () => {
+      if (h.disposed) return;
+      h.disposed = true;
+      detachExt(h);
+      extListeners.delete(h);
+    };
+  }
+  function watchQuery(colPath, buildConstraints, onDocs, onError) {
+    const segs = String(colPath || '').split('/').filter(Boolean);
+    if (!segs.length || segs.length % 2 === 0) {
+      if (onError) onError(new Error('Invalid collection path'));
+      return () => {};
+    }
+    const h = {
+      disposed: false,
+      unsub: null,
+      onError,
+      start: () => {
+        const ref = fb.collection(db, ...segs);
+        const cs = typeof buildConstraints === 'function' ? (buildConstraints(fb) || []) : [];
+        const q = cs.length ? fb.query(ref, ...cs) : ref;
+        return fb.onSnapshot(
+          q,
+          (snap) => {
+            if (h.disposed || !onDocs) return;
+            const list = [];
+            snap.forEach((d) => list.push(Object.assign({ _id: d.id }, d.data())));
+            onDocs(list, { fromCache: !!(snap.metadata && snap.metadata.fromCache), size: snap.size });
+          },
+          (err) => { if (!h.disposed && onError) onError(err); }
+        );
+      }
+    };
+    extListeners.add(h);
+    attachExt(h);
+    return () => {
+      if (h.disposed) return;
+      h.disposed = true;
+      detachExt(h);
+      extListeners.delete(h);
+    };
+  }
+  function docRef(path) {
+    const segs = String(path || '').split('/').filter(Boolean);
+    if (!segs.length || segs.length % 2 !== 0) throw new Error('Invalid doc path');
+    return fb.doc(db, ...segs);
+  }
+  function isDbReady() {
+    return !!(user && db && fb && !verifyPending);
+  }
+  async function fsGetDoc(path) {
+    if (!isDbReady() || !fb.getDoc) throw new Error('Firestore SDK unavailable');
+    const snap = await fb.getDoc(docRef(path));
+    return { exists: snap.exists(), data: snap.exists() ? snap.data() : null, id: snap.id };
+  }
+  async function fsSetDoc(path, data, opts) {
+    if (!isDbReady() || !fb.setDoc) throw new Error('Firestore SDK unavailable');
+    return fb.setDoc(docRef(path), data, opts || undefined);
+  }
+  async function fsUpdateDoc(path, patch) {
+    if (!isDbReady() || !fb.updateDoc) throw new Error('Firestore SDK unavailable');
+    return fb.updateDoc(docRef(path), patch);
+  }
+  async function fsDeleteDoc(path) {
+    if (!isDbReady() || !fb.deleteDoc) throw new Error('Firestore SDK unavailable');
+    return fb.deleteDoc(docRef(path));
+  }
+  function fsDeleteField() {
+    return fb && fb.deleteField ? fb.deleteField() : null;
+  }
+  async function fsRunTransaction(fn) {
+    if (!isDbReady() || !fb.runTransaction) throw new Error('Firestore SDK unavailable');
+    return fb.runTransaction(db, async (tx) => fn({
+      getDoc: async (path) => {
+        const snap = await tx.get(docRef(path));
+        return { exists: snap.exists(), data: snap.exists() ? snap.data() : null, id: snap.id };
+      },
+      setDoc: (path, data, opts) => tx.set(docRef(path), data, opts || undefined),
+      updateDoc: (path, patch) => tx.update(docRef(path), patch),
+      deleteDoc: (path) => tx.delete(docRef(path)),
+      deleteField: () => fb.deleteField()
+    }));
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      if (!extListeners.size || rtPauseTimer) return;
+      rtPauseTimer = setTimeout(() => {
+        rtPauseTimer = 0;
+        if (document.visibilityState === 'hidden') pauseExternalListeners();
+      }, RT_PAUSE_MS);
+    } else {
+      resumeExternalListeners();
+    }
+  });
+
   function endSession() {
     const synced = !!LS.get(K.uid);   // data has reached the account from this browser at least once
     if (unsub) { unsub(); unsub = null; }
+    clearExternalListeners();
     user = null; mirror = null; initialDone = false; docExists = false; dirtyBefore = false; verifyPending = false;
     clearTimeout(flushTimer); flushTimer = 0; clearTimeout(retryTimer);
     if (synced) wipeLocal();
@@ -344,6 +565,7 @@
     if (root.icseTrack) root.icseTrack.user('guest');
     renderNav(); closeMenu();
     emit('account:state', { user: null });
+    emit('account:realtime', { active: false });
   }
 
   // Email and password accounts must confirm their email before anything is saved to the account
@@ -370,13 +592,17 @@
     renderNav(); closeDialog();
     if (needsVerify(u)) {
       verifyPending = true; dirtyBefore = true;   // what is on this device is merged in once the email is confirmed
+      extListeners.forEach(detachExt);
       setStatus('verify');
       emit('account:state', { user: publicUser() });
+      emit('account:realtime', { active: false });
       return;
     }
     verifyPending = false;
     unsub = fb.onSnapshot(fb.doc(db, 'users', u.uid), onSnap, onSnapError);
+    resumeExternalListeners();
     emit('account:state', { user: publicUser() });
+    emit('account:realtime', { active: true });
   }
   async function checkVerified(manual) {
     if (!user || !verifyPending || !auth) return;
@@ -416,7 +642,7 @@
     if (root.ICSE_FB) return Promise.resolve();
     if (!loadP) loadP = new Promise((res, rej) => {
       const s = document.createElement('script');
-      s.src = '/assets/vendor/firebase-lite.js';
+      s.src = '/assets/vendor/firebase-lite.js?v=3';
       s.onload = res;
       s.onerror = () => { loadP = null; initP = null; s.remove(); rej(new Error('load')); };
       document.head.appendChild(s);
@@ -515,15 +741,20 @@
   /* ---------- nav button + account menu ---------- */
   const navIn = document.querySelector('.nav-in');
   const nav = document.querySelector('.nav');
+  const onAccPage = () => /^\/acc(?:\/|$)/.test(location.pathname);
   let btn = null, menu = null, M = {};
   if (navIn) {
     btn = h('button', { class: 'pill acct-btn', id: 'acctBtn', type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
-    btn.addEventListener('click', () => (signedIn() ? toggleMenu() : openDialog('login')));
+    btn.addEventListener('click', () => {
+      if (!signedIn()) openDialog('login');
+      else if (onAccPage()) toggleMenu();
+      else location.href = '/acc/';
+    });
     navIn.insertBefore(btn, document.getElementById('navToggle'));   // the hamburger (if the page has one) stays last
   }
 
   /* ---------- Admin button ---------- */
-  // Shown only while the admin's own Google account is signed in. It is a plain link to /admin: it does not sign
+  // Shown only while the admin's own Google account is signed in. It is a plain link to the unified admin portal: it does not sign
   // anyone in. The admin page still asks for its own GitHub token, so this button is a convenience, not a lock.
   // The admin's email is kept in firebase-config.js only as a SHA-256 hash, so it is not readable from the site.
   let adminBtn = null, adminFor = null;
@@ -543,7 +774,7 @@
     emit('account:admin', { isAdmin: adminFlag });
     if (!on) { if (adminBtn) { adminBtn.remove(); adminBtn = null; } return; }
     if (adminBtn || !navIn) return;
-    adminBtn = h('a', { class: 'pill admin-pill', href: '/admin/', title: 'Open the admin page (it asks for your GitHub token)', html: ICON.shield + '<span class="lbl">Admin</span>' });
+    adminBtn = h('a', { class: 'pill admin-pill', href: 'https://admin.shekharjha.tech/?board=icse', target: '_blank', rel: 'noopener', title: 'Open the unified admin portal (asks for your GitHub token)', html: ICON.shield + '<span class="lbl">Admin</span>' });
     (document.getElementById('navLinks') || navIn).appendChild(adminBtn);
   }
   async function renderAdmin() {
@@ -576,15 +807,25 @@
     btn.textContent = '';
     if (u) {
       btn.classList.add('on');
-      btn.setAttribute('aria-label', 'Account: ' + (u.name || u.email));
-      btn.title = u.email || 'Your account';
+      if (onAccPage()) {
+        btn.setAttribute('aria-haspopup', 'dialog');
+        btn.setAttribute('aria-expanded', menu && !menu.hidden ? 'true' : 'false');
+        btn.setAttribute('aria-label', 'Account menu: ' + (u.name || u.email));
+        btn.title = u.email || 'Your account';
+      } else {
+        btn.removeAttribute('aria-haspopup');
+        btn.removeAttribute('aria-expanded');
+        btn.setAttribute('aria-label', 'Open account dashboard: ' + (u.name || u.email));
+        btn.title = 'Account dashboard — Profile, Leaderboards & Paper Duels';
+      }
       btn.append(avatar(u), h('span', { class: 'lbl' }, first(u.name) || first(u.email.split('@')[0])));
     } else {
       btn.classList.remove('on');
-      btn.setAttribute('aria-label', 'Log in or sign up');
-      btn.title = 'Log in to save your bookmarks, history and settings';
-      btn.innerHTML = ICON.user + '<span class="lbl">Log in</span>';
+      btn.setAttribute('aria-haspopup', 'dialog');
       btn.setAttribute('aria-expanded', 'false');
+      btn.setAttribute('aria-label', 'Log in or sign up');
+      btn.title = 'Log in to open your dashboard, save bookmarks and compete in duels';
+      btn.innerHTML = ICON.user + '<span class="lbl">Log in</span>';
     }
   }
   function buildMenu() {
@@ -619,7 +860,11 @@
   }
   const ago = (t) => { const s = Math.round((Date.now() - t) / 1000); return s < 45 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : 'today'; };
   function toggleMenu() { buildMenu(); menu.hidden ? openMenu() : closeMenu(); }
-  function openMenu() { buildMenu(); renderMenu(); menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); init().catch(() => {}); }
+  function openMenu() {
+    buildMenu(); renderMenu(); menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); init().catch(() => {});
+    const f = menu.querySelector('button:not([hidden]):not([disabled])');
+    if (f) f.focus({ preventScroll: true });
+  }
   function closeMenu() { if (menu) menu.hidden = true; if (btn) btn.setAttribute('aria-expanded', 'false'); }
 
   async function logout() {
@@ -660,7 +905,7 @@
     const close = h('button', { class: 'ib dlg-x', type: 'button', 'aria-label': 'Close', html: ICON.close, onclick: closeDialog });
     dlg = h('div', { class: 'dlg ac-dlg', id: 'authDlg', hidden: true, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'acTitle' },
       h('div', { class: 'dlg-card glass' }, close, D.title, D.sub, D.google, D.or, D.form,
-        h('p', { class: 'ac-foot' }, 'An account is optional. The whole library works without one.')));
+        h('p', { class: 'ac-foot' }, 'Reading is free without an account. An account is needed to download.')));
     wireDialog(dlg, closeDialog);
     document.body.appendChild(dlg);
   }
@@ -708,13 +953,15 @@
     D.sub.textContent = reason || SUB;
     returnFocus = document.activeElement;
     dlg.hidden = false;
+    document.documentElement.classList.add('no-scroll');
     renderDialogState();
-    (OPT.email ? D.email : D.google).focus();
+    if (!(matchMedia && matchMedia('(pointer: coarse)').matches)) (OPT.email ? D.email : D.google).focus();
     init().catch(() => setMsg('Could not load sign-in. Check your connection and try again.'));
   }
   function closeDialog() {
     if (!dlg || dlg.hidden) return;
     dlg.hidden = true; D.pw.value = ''; D.pw.type = 'password'; D.show.textContent = 'Show'; setBusy(false);
+    document.documentElement.classList.remove('no-scroll');
     justLoggedIn = justLoggedIn && !!user;
     if (returnFocus && returnFocus.focus) returnFocus.focus({ preventScroll: true });
   }
@@ -842,11 +1089,14 @@
     const pwUser = isPasswordUser(user);
     S.pwForm.hidden = !pwUser; S.google.hidden = pwUser;
     sReturn = document.activeElement;
-    sdlg.hidden = false; S.name.focus();
+    sdlg.hidden = false;
+    document.documentElement.classList.add('no-scroll');
+    if (!(matchMedia && matchMedia('(pointer: coarse)').matches)) S.name.focus();
   }
   function closeSettings() {
     if (!sdlg || sdlg.hidden) return;
     sdlg.hidden = true; S.cur.value = S.pw.value = '';
+    document.documentElement.classList.remove('no-scroll');
     if (sReturn && sReturn.focus) sReturn.focus({ preventScroll: true });
   }
   async function saveName(e) {
@@ -899,6 +1149,80 @@
     openDialog('signup', saved ? 'Create a free account to save papers and see them on every device.' : 'Create a free account to keep your timed-exam scores and see them on every device.');
   }, true);
 
+  /* ---------- sign-in gate for guests (used by Download) ---------- */
+  // A small "create a free account" card that explains what an account gives. Download shows it to guests.
+  // `proceed` (optional) runs by itself if the visitor signs in or signs up within 10 minutes.
+  let gateEl = null, gateCard = null, gateReturn = null, pendingGo = null, pendingAt = 0;
+  function closeGate() {
+    if (!gateEl || gateEl.hidden) return;
+    gateEl.hidden = true; gateCard.textContent = '';
+    if (gateReturn && gateReturn.focus && document.contains(gateReturn)) gateReturn.focus({ preventScroll: true });
+    gateReturn = null;
+  }
+  function openGate(o) {
+    if (!gateEl) {
+      gateCard = h('div', { class: 'dlg-card glass' });
+      gateEl = h('div', { class: 'dlg x-dlg', id: 'gateDlg', hidden: true, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'gateTitle' }, gateCard);
+      gateEl.addEventListener('mousedown', (e) => { if (e.target === gateEl) closeGate(); });
+      document.addEventListener('keydown', (e) => {
+        if (gateEl.hidden) return;
+        if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeGate(); return; }
+        if (e.key !== 'Tab') return;
+        const f = [...gateCard.querySelectorAll('button:not([disabled])')];
+        if (!f.length) return;
+        const a = f[0], z = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+        else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+        else if (!gateCard.contains(document.activeElement)) { e.preventDefault(); a.focus(); }
+      }, true);
+    }
+    const host = root.Viewer && root.Viewer.fullscreenHost ? root.Viewer.fullscreenHost() : document.body;   // stay visible over a fullscreen reader
+    if (gateEl.parentNode !== host) host.appendChild(gateEl);
+    const toAccount = (mode) => { closeGate(); openDialog(mode, o.reason); };
+    gateCard.textContent = '';
+    const wrap = h('div', { class: 'x-gate' },
+      h('div', { class: 'xg-badge', 'aria-hidden': 'true' }, o.icon || '🔒'),
+      h('h3', { id: 'gateTitle' }, o.title),
+      h('p', { class: 'xg-sub' }, o.sub),
+      h('ul', { class: 'xg-perks' }, (o.perks || []).map((t) => h('li', {}, t))),
+      h('div', { class: 'dlg-acts' },
+        h('button', { type: 'button', class: 'btn btn-primary', 'data-first': true, onclick: () => toAccount('signup') }, 'Create free account'),
+        h('button', { type: 'button', class: 'btn', onclick: () => toAccount('login') }, 'I already have an account')),
+      h('button', { type: 'button', class: 'xg-later', onclick: closeGate }, 'Maybe later'));
+    gateCard.append(wrap);
+    gateReturn = document.activeElement;
+    gateEl.hidden = false;
+    const f = gateCard.querySelector('[data-first]');
+    if (f) f.focus({ preventScroll: true });
+  }
+  // Returns true when the visitor is a guest (the card is shown and the caller must stop), false when signed in.
+  function gateDownload(res, proceed) {
+    if (signedIn()) return false;
+    pendingGo = typeof proceed === 'function' ? proceed : null; pendingAt = Date.now();
+    const name = res && res.title ? '"' + res.title + '"' : 'this paper';
+    openGate({
+      icon: '⬇️',
+      title: 'Sign in to download',
+      sub: 'Reading is free for everyone. Create a free account to download ' + name + ' and unlock the rest.',
+      perks: [
+        'Download any paper, specimen paper, note or solution as a PDF',
+        'Timed exams with reading time and a hidden marking scheme',
+        'Exam history and scores, saved and synced',
+        'Bookmarks and your place in every paper, on all your devices',
+        'Your theme and settings follow you everywhere'
+      ],
+      reason: 'Create a free account to download papers and keep your progress on every device.'
+    });
+    return true;
+  }
+  // Once the visitor signs in, finish the download they asked for
+  root.addEventListener('account:state', (e) => {
+    if (!(e.detail && e.detail.user) || !pendingGo) return;
+    const go = pendingGo, fresh = Date.now() - pendingAt < 10 * 60 * 1000;
+    pendingGo = null; closeGate();
+    if (fresh) setTimeout(go, 400);
+  });
+
   /* ---------- Google One Tap ---------- */
   // Shows Google's "Continue as <name>" prompt to guests on the home page. Only Google's small script is loaded
   // up front; the Firebase bundle is loaded when the student actually taps their account.
@@ -943,17 +1267,290 @@
     try { if (oneTapShown && root.google && root.google.accounts) root.google.accounts.id.cancel(); } catch (e) { /* ignore */ }
   }
 
+
+  /* ---------- UID-bound automatic Leaderboard sync ---------- */
+  // Auto-syncs Daily, Weekly, Monthly, and All-Time boards for the signed-in uid whenever
+  // timed exam history, completed duels, or nickname changes. Skips unchanged/zero boards (0 writes).
+  function lbUpdateLife(hist, duels, uid) {
+    const l = objOf(jget(K.life, null));
+    const life = { ex: l.ex | 0, dw: l.dw | 0, pl: l.pl | 0, xt: Number(l.xt) || 0, dc: Array.isArray(l.dc) ? l.dc.filter((c) => typeof c === 'string').slice(-300) : [] };
+    let changed = false;
+    const fresh = hist.map((a) => lbToMs(a.at)).filter((t) => t > life.xt);
+    if (fresh.length) { life.ex += fresh.length; life.xt = Math.max(...fresh); changed = true; }
+    const seen = new Set(life.dc);
+    duels.filter((d) => d.status === 'done' && !seen.has(d.code)).forEach((d) => {
+      if (d.winnerUid === uid) life.dw++;
+      if (d.cUid === uid || d.oUid === uid || d.winnerUid === uid) life.pl++;
+      life.dc.push(d.code); changed = true;
+    });
+    life.dc = life.dc.slice(-300);
+    if (changed) { jset(K.life, life); emit('icse:pref'); }
+    return life;
+  }
+
+  let lbSyncTimer = 0, lbSyncing = null;
+  const LB_NICK_RE = /^[A-Za-z0-9_-]{3,20}$/;
+  const lbPad2 = (n) => String(n).padStart(2, '0');
+  const lbToMs = (ts) => { const n = Number(ts) || 0; return n > 0 && n < 1e12 ? n * 1000 : n; };
+  function lbBoardId(period) {
+    const d = new Date();
+    if (period === 'daily') return `d-${d.getFullYear()}-${lbPad2(d.getMonth() + 1)}-${lbPad2(d.getDate())}`;
+    if (period === 'weekly') {
+      const utc = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+      const day = utc.getUTCDay() || 7;
+      utc.setUTCDate(utc.getUTCDate() + 4 - day);
+      const ys = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+      const wk = Math.ceil((((utc - ys) / 86400000) + 1) / 7);
+      return `w-${utc.getUTCFullYear()}-W${lbPad2(wk)}`;
+    }
+    if (period === 'monthly') return `m-${d.getFullYear()}-${lbPad2(d.getMonth() + 1)}`;
+    return 'global';
+  }
+  function lbStartMs(period) {
+    const now = new Date();
+    if (period === 'daily') return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    if (period === 'weekly') {
+      const day = now.getDay() || 7;
+      return new Date(now.getFullYear(), now.getMonth(), now.getDate() - (day - 1)).getTime();
+    }
+    if (period === 'monthly') return new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    return 0;
+  }
+  function lbStreak(history) {
+    // whole calendar days, so sorting is numeric; a streak ends unless it reaches today or yesterday
+    const dayNo = (ms) => { const d = new Date(ms); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000; };
+    const days = [...new Set(history.map((a) => dayNo(lbToMs(a.at))))].sort((a, b) => b - a);
+    if (!days.length || dayNo(Date.now()) - days[0] > 1) return 0;
+    let n = 1;
+    while (n < days.length && days[n - 1] - days[n] === 1) n++;
+    return n;
+  }
+  function lbToFs(v) {
+    if (typeof v === 'number') return { integerValue: String(Math.round(v)) };
+    if (typeof v === 'string') return { stringValue: v };
+    const fields = {};
+    Object.entries(v).forEach(([k, val]) => { fields[k] = lbToFs(val); });
+    return { mapValue: { fields } };
+  }
+  function scheduleLbAutoSync(ms) {
+    clearTimeout(lbSyncTimer);
+    lbSyncTimer = setTimeout(() => { lbSyncTimer = 0; syncLeaderboards({ auto: true }); }, ms == null ? 1500 : ms);
+  }
+  async function syncLeaderboards(opts) {
+    if (lbSyncing) return lbSyncing;
+    if (!user) return { synced: 0, skipped: 4, reason: 'signed-out' };
+    if (needsVerify(user)) return { synced: 0, skipped: 4, reason: 'verify' };
+    if (!FBCFG.projectId) return { synced: 0, skipped: 4, reason: 'unconfigured' };
+    const nick = LS.get(K.nick) || '';
+    if (!LB_NICK_RE.test(nick)) return { synced: 0, skipped: 4, reason: 'no-nick' };
+
+    lbSyncing = (async () => {
+      const uid = user.uid;
+      const allHist = (jget(K.hist, []) || []).filter((a) => a && a.rid);
+      const allDuels = (jget(K.duels, []) || []).filter((d) => d && d.code);
+      const st = Math.max(0, Math.min(lbStreak(allHist), 3650));
+      const ledgerKey = 'icse:lb:synced:' + uid;
+      const ledger = objOf(jget(ledgerKey, {}));
+      const now = Math.floor(Date.now() / 1000);
+      const periods = (opts && opts.periods) || ['daily', 'weekly', 'monthly', 'global'];
+      const base = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FBCFG.projectId)}/databases/(default)/documents`;
+      let token = null;
+      let synced = 0, skipped = 0, failed = 0, again = false;
+      const life = lbUpdateLife(allHist, allDuels, uid);
+
+      for (const period of periods) {
+        const boardId = lbBoardId(period);
+        const since = lbStartMs(period);
+        const hist = since ? allHist.filter((a) => lbToMs(a.at) >= since) : allHist;
+        const duels = since ? allDuels.filter((d) => lbToMs(d.at) >= since) : allDuels;
+        const allTime = period === 'global';
+        const ex = allTime ? life.ex : hist.length;
+        const dw = allTime ? life.dw : duels.filter((d) => d.status === 'done' && d.winnerUid === uid).length;
+        const played = allTime ? life.pl : duels.filter((d) => d.status === 'done' && (d.cUid === uid || d.oUid === uid || d.winnerUid === uid)).length;
+        const xp = ex * 50 + dw * 30 + played * 15 + (period === 'global' ? st * 10 : 0);
+
+        if (xp <= 0 && ex <= 0 && dw <= 0) { skipped++; continue; }
+
+        const mine = ledger[boardId];
+        if (mine && mine.n === nick && mine.xp >= xp && mine.ex >= ex && mine.dw >= dw && mine.st === st) { skipped++; continue; }
+
+        try {
+          if (!token) token = await user.getIdToken();
+          // the board, not this device, holds the current entry: another device may be ahead
+          let bid = boardId, prev = null;
+          const liveMap = (opts && opts.liveBoards) || (typeof liveBoardProvider === 'function' ? liveBoardProvider() : null) || null;
+          if (allTime) {
+            // all-time board: your entry's document, or the first one that still has room
+            for (let i = 1; i <= 4; i++) {
+              bid = i === 1 ? 'global' : `global-${i}`;
+              const liveShard = liveMap && Object.prototype.hasOwnProperty.call(liveMap, bid) ? liveMap[bid] : undefined;
+              if (liveShard !== undefined) {
+                const rawPrev = liveShard && liveShard[uid];
+                if (rawPrev || Object.keys(liveShard || {}).length < 950) {
+                  prev = rawPrev && typeof rawPrev === 'object' ? { n: String(rawPrev.n || ''), xp: Number(rawPrev.xp) || 0, ex: Number(rawPrev.ex) || 0, dw: Number(rawPrev.dw) || 0, st: Number(rawPrev.st) || 0, at: Number(rawPrev.at) || 0 } : null;
+                  break;
+                }
+                if (i === 4) throw new Error('all-time board full');
+                continue;
+              }
+              const r = await fetch(`${base}/leaderboards/${bid}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+              if (r.status === 404) { prev = null; break; }
+              if (!r.ok) throw new Error('read failed');
+              const docJson = await r.json();
+              const f = ((((docJson.fields || {})[uid] || {}).mapValue || {}).fields || null);
+              prev = f && { n: f.n.stringValue, xp: Number(f.xp.integerValue), ex: Number(f.ex.integerValue), dw: Number(f.dw.integerValue), st: Number(f.st.integerValue), at: Number(f.at.integerValue) };
+              if (f || Object.keys(docJson.fields || {}).length < 950) break;
+              if (i === 4) throw new Error('all-time board full');
+            }
+          } else {
+            const liveDoc = liveMap && Object.prototype.hasOwnProperty.call(liveMap, bid) ? liveMap[bid] : undefined;
+            if (liveDoc !== undefined) {
+              const rawPrev = liveDoc && liveDoc[uid];
+              prev = rawPrev && typeof rawPrev === 'object' ? { n: String(rawPrev.n || ''), xp: Number(rawPrev.xp) || 0, ex: Number(rawPrev.ex) || 0, dw: Number(rawPrev.dw) || 0, st: Number(rawPrev.st) || 0, at: Number(rawPrev.at) || 0 } : null;
+            } else {
+              const r = await fetch(`${base}/leaderboards/${encodeURIComponent(bid)}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+              if (!r.ok && r.status !== 404) { failed++; continue; }
+              const docJson = r.ok ? await r.json() : null;
+              const f = docJson ? ((((docJson.fields || {})[uid] || {}).mapValue || {}).fields || null) : null;
+              prev = f && { n: f.n.stringValue, xp: Number(f.xp.integerValue), ex: Number(f.ex.integerValue), dw: Number(f.dw.integerValue), st: Number(f.st.integerValue), at: Number(f.at.integerValue) };
+            }
+          }
+          const url = `${base}/leaderboards/${encodeURIComponent(bid)}`;
+
+          const want = prev ? { xp: Math.max(prev.xp, xp), ex: Math.max(prev.ex, ex), dw: Math.max(prev.dw, dw) } : { xp, ex, dw };
+          const entry = {
+            n: nick,
+            xp: Math.min(want.xp, prev ? prev.xp + 150 : 2000),
+            ex: Math.min(want.ex, prev ? prev.ex + 3 : 40),
+            dw: Math.min(want.dw, prev ? prev.dw + 2 : 20),
+            st,
+            at: now
+          };
+          const behind = entry.xp < want.xp || entry.ex < want.ex || entry.dw < want.dw;
+          if (prev && prev.n === nick && prev.xp === entry.xp && prev.ex === entry.ex && prev.dw === entry.dw && prev.st === st) {
+            ledger[boardId] = prev; jset(ledgerKey, ledger); skipped++; continue;
+          }
+          if (prev && now < prev.at + 60) { skipped++; again = true; continue; }
+
+          const res = await fetch(`${url}?updateMask.fieldPaths=${encodeURIComponent(uid)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ fields: { [uid]: lbToFs(entry) } })
+          });
+          if (res.ok) {
+            ledger[boardId] = entry;
+            synced++;
+            again = again || behind;
+            try { localStorage.removeItem('icse:lb:cache:' + boardId); } catch { /* ignore */ }
+          } else failed++;
+        } catch { failed++; /* offline: will retry on next exam/visit */ }
+      }
+
+      if (synced) {
+        jset(ledgerKey, ledger);
+        emit('account:lb-synced', { synced, uid });
+      }
+      if (again) scheduleLbAutoSync(65000);
+      return { synced, skipped, failed };
+    })().finally(() => { lbSyncing = null; });
+    return lbSyncing;
+  }
+
   /* ---------- public API ---------- */
   root.Account = {
     open: openDialog,
     openSettings,
     logout,
     user: publicUser,
+    uid: () => (user ? user.uid : LS.get(K.uid)),
+    nick: () => LS.get(K.nick) || '',
+    setNick: (v) => {
+      const n = String(v || '').trim();
+      if (!/^[A-Za-z0-9_-]{3,20}$/.test(n)) return false;
+      LS.set(K.nick, n);
+      emit('icse:pref', { nick: n });
+      emit('account:data', { nick: n });
+      scheduleLbAutoSync(200);
+      return true;
+    },
+    subjects: () => {
+      const s = jget(K.subjects, []);
+      return Array.isArray(s) ? [...new Set(s.filter((x) => typeof x === 'string' && okKey(x)))].sort() : [];
+    },
+    setSubjects: (list) => {
+      const cleanList = Array.isArray(list) ? [...new Set(list.filter((x) => typeof x === 'string' && okKey(x)))].sort() : [];
+      cleanList.length ? jset(K.subjects, cleanList) : LS.del(K.subjects);
+      if (user || hint()) {
+        enqueue([{ d: 'prefs', k: 'subjects', v: cleanList.length ? cleanList : null }]);
+        if (mirror) {
+          if (cleanList.length) mirror.prefs.subjects = cleanList.slice();
+          else delete mirror.prefs.subjects;
+        } else dirtyBefore = true;
+        scheduleFlush(250);
+      }
+      emit('icse:pref', { key: 'subjects', value: cleanList });
+      emit('account:data', { subjects: cleanList });
+      return cleanList;
+    },
+    goals: () => {
+      const g = objOf(jget(K.goals, {}));
+      const out = {};
+      Object.entries(g).forEach(([k, v]) => {
+        const n = Math.round(Number(v));
+        if (okKey(k) && Number.isFinite(n) && n >= 1 && n <= 100) out[k] = n;
+      });
+      return out;
+    },
+    setGoal: (subjectId, pct) => {
+      if (!okKey(subjectId)) return null;
+      const g = objOf(jget(K.goals, {}));
+      if (pct == null || String(pct).trim() === '') delete g[subjectId];
+      else {
+        const n = Math.round(Number(pct));
+        if (!Number.isFinite(n) || n < 1 || n > 100) return null;
+        g[subjectId] = n;
+      }
+      const cleanGoals = {};
+      Object.entries(g).forEach(([k, v]) => {
+        const n = Math.round(Number(v));
+        if (okKey(k) && Number.isFinite(n) && n >= 1 && n <= 100) cleanGoals[k] = n;
+      });
+      const hasAny = Object.keys(cleanGoals).length > 0;
+      hasAny ? jset(K.goals, cleanGoals) : LS.del(K.goals);
+      if (user || hint()) {
+        enqueue([{ d: 'prefs', k: 'goals', v: hasAny ? cleanGoals : null }]);
+        if (mirror) {
+          if (hasAny) mirror.prefs.goals = clone(cleanGoals);
+          else delete mirror.prefs.goals;
+        } else dirtyBefore = true;
+        scheduleFlush(250);
+      }
+      emit('icse:pref', { key: 'goals', value: cleanGoals });
+      emit('account:data', { goals: cleanGoals });
+      return cleanGoals;
+    },
+    syncLeaderboards,
+    watchDoc,
+    watchQuery,
+    isRealtimeReady: () => canAttachExt(),
+    isDbReady,
+    getDoc: fsGetDoc,
+    setDoc: fsSetDoc,
+    updateDoc: fsUpdateDoc,
+    deleteDoc: fsDeleteDoc,
+    deleteField: fsDeleteField,
+    runTransaction: fsRunTransaction,
+    setLiveBoardProvider: (fn) => { liveBoardProvider = typeof fn === 'function' ? fn : null; },
+    getToken: async () => {
+      if (!user) await init().catch(() => {});
+      return user ? user.getIdToken() : null;
+    },
     signedIn,
     isAdmin: () => adminFlag,
     recent,
     forget,
     confirmFinish,
+    gateDownload,
     status: () => status
   };
 

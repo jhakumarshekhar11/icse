@@ -8,7 +8,7 @@
     q: $('#q'), form: $('#searchForm'), clear: $('#qClear'), quick: $('#quick'),
     strip: $('#strip'), subjects: $('#subjectGrid'), grid: $('#grid'), count: $('#count'),
     chipsClass: $('#chipsClass'), rowClass: $('#rowClass'), chipsSubject: $('#chipsSubject'),
-    chipsType: $('#chipsType'), chipsYear: $('#chipsYear'), sort: $('#sortSeg'), view: $('#viewSeg'),
+    chipsType: $('#chipsType'), chipsYear: $('#chipsYear'), sort: $('#sortSelect'), view: $('#viewSeg'),
     savedBtn: $('#savedBtn'), filterBtn: $('#filterBtn'), filterCount: $('#filterCount'), filters: $('#filters'), chipsTier: $('#chipsTier'), rowTier: $('#rowTier'), savedCount: $('#savedCount'), recentSub: $('#recentSub'), recentToggle: $('#recentToggle'),
     spot: $('#spot'), page: $('#page'),
     dlg: $('#shareDlg'), shName: $('#shName'), shLink: $('#shLink'), shQr: $('#shQr'),
@@ -25,10 +25,11 @@
     set(k, v) { try { sessionStorage.setItem(k, v); } catch { /* ignore */ } }
   };
 
+  const VALID_SORTS = ['recent', 'soonest', 'mine', 'downloads', 'exams', 'tier', 'unattempted', 'old'];
   const state = {
     res: [], byId: new Map(), subjects: new Map(), types: [],
-    q: '', rest: '', auto: {}, cls: [], subject: [], type: [], year: [], sort: 'year', savedOnly: false, tier: [],
-    saved: new Set(store.get('icse:saved', [])), view: store.get('icse:view', 'grid') === 'list' ? 'list' : 'grid', recentExpanded: false, live: {}, opens: {}, exams: {}, watching: {}, activePaper: null, shareFor: null, pushed: false
+    q: '', rest: '', auto: {}, cls: [], subject: [], type: [], year: [], sort: 'recent', savedOnly: false, tier: [],
+    saved: new Set(store.get('icse:saved', [])), view: store.get('icse:view', 'grid') === 'list' ? 'list' : 'grid', recentExpanded: false, live: {}, opens: {}, exams: {}, watching: {}, examDates: new Map(), activePaper: null, shareFor: null, pushed: false
   };
 
   /* ---------- helpers ---------- */
@@ -69,7 +70,7 @@
   /* ---------- data ---------- */
   async function load() {
     try {
-      const r = await fetch(CFG.dataUrl, { cache: 'no-cache' });
+      const r = await fetch(CFG.dataUrl);
       if (!r.ok) throw new Error(r.status);
       const data = await r.json();
       if (CFG.applyTiers) CFG.applyTiers(data);   // admin-edited tiers from resources.json, if any
@@ -184,7 +185,10 @@
 
   function visible() {
     const tokens = state.rest.split(/\s+/).filter(Boolean);
+    const onlyExam = state.sort === 'unattempted';
+    const hasExamMode = (r) => examOk(r) || !!(CFG.exam && Array.isArray(CFG.exam.types) && CFG.exam.types.includes(r.type));
     const list = state.res.filter((r) =>
+      (!onlyExam || hasExamMode(r)) &&
       (!state.savedOnly || state.saved.has(r.id)) &&
       (!state.tier.length || state.tier.includes((tierOf(r) || {}).id)) &&
       (!state.cls.length || state.cls.includes(r.class)) &&
@@ -192,21 +196,29 @@
       (!state.type.length || state.type.includes(r.type)) &&
       (!state.year.length || state.year.includes(String(r.year))) &&
       tokens.every((t) => r._hay.includes(t)));
+    const order = CFG.subjectOrder || [];
+    const rank = (r) => { const i = order.indexOf(r.subject); return i < 0 ? order.length : i; };
+    const examRank = (r) => (state.examDates.has(r.subject) ? state.examDates.get(r.subject) : Infinity);
+    const mySet = state.sort === 'mine' ? new Set(readMySubjects()) : null;
+    const triedSet = onlyExam ? new Set((store.get('icse:exam:history', []) || []).filter((a) => a && a.rid).map((a) => a.rid)) : null;
     const by = {
-      // Latest year: newest year first (2027, 2026, 2025 ...), newest upload first inside a year
-      year: (a, b) => Number(b.year) - Number(a.year) || b._date - a._date || a.title.localeCompare(b.title),
+      // Recently added: flat list, newest upload date first
+      recent: (a, b) => b._date - a._date || a.title.localeCompare(b.title),
+      // Soonest exam: upcoming board exam date from data/exams.json first, then past, then unmapped
+      soonest: (a, b) => examRank(a) - examRank(b) || Number(b.year) - Number(a.year) || b._date - a._date || a.title.localeCompare(b.title),
+      // My subjects first: float papers matching icse:subjects to the top without hiding others
+      mine: (a, b) => (mySet.has(b.subject) ? 1 : 0) - (mySet.has(a.subject) ? 1 : 0) || Number(b.year) - Number(a.year) || b._date - a._date || a.title.localeCompare(b.title),
+      // Most downloaded / Most practised: live Firestore counters + starting counts
+      downloads: (a, b) => dlCount(b) - dlCount(a) || openCount(b) - openCount(a) || Number(b.year) - Number(a.year) || a.title.localeCompare(b.title),
+      exams: (a, b) => examCount(b) - examCount(a) || dlCount(b) - dlCount(a) || Number(b.year) - Number(a.year) || a.title.localeCompare(b.title),
+      // Unattempted first (signed-in, timed-exam papers only): unattempted first, newest year, then config.js subjectOrder
+      unattempted: (a, b) => (triedSet.has(a.id) ? 1 : 0) - (triedSet.has(b.id) ? 1 : 0) || Number(b.year) - Number(a.year) || rank(a) - rank(b) || b._date - a._date || a.title.localeCompare(b.title),
       // Oldest added: earliest upload date first
       old: (a, b) => a._date - b._date || a.title.localeCompare(b.title),
       // Tier Rank: highest achievement tier first, ties broken by view (open) count then title
       tier: (a, b) => tierRank(b) - tierRank(a) || openCount(b) - openCount(a) || a.title.localeCompare(b.title)
-    }[state.sort] || ((a, b) => Number(b.year) - Number(a.year) || a.title.localeCompare(b.title));
-    // With no filter or search active, "Latest year" groups by subject in the order set in config.js (subjectOrder),
-    // and sorts by year inside each subject. "Oldest added" and "Tier Rank" sort the whole list exactly as
-    // their label says, with no subject grouping.
-    const order = CFG.subjectOrder || [];
-    const rank = (r) => { const i = order.indexOf(r.subject); return i < 0 ? order.length : i; };
-    const grouped = state.sort === 'year' && !(state.q || state.cls.length || state.subject.length || state.type.length || state.year.length || state.savedOnly);
-    return list.sort((a, b) => (grouped ? rank(a) - rank(b) : 0) || by(a, b));
+    }[state.sort] || ((a, b) => b._date - a._date || a.title.localeCompare(b.title));
+    return list.sort(by);
   }
   const filtering = () => !!(state.q || state.cls.length || state.subject.length || state.type.length || state.year.length || state.savedOnly || state.tier.length);
 
@@ -225,7 +237,7 @@
     : `<a class="btn btn-primary" href="${esc(r.file)}" download="${esc(fileName(r))}" data-act="download" aria-label="Download ${esc(r.title)}">${icon('download')}Download</a>`;
   const dlMini = (r) => dlLocked(r)
     ? `<button class="btn" style="height:36px;padding:0 12px" type="button" disabled title="${LOCK_TIP}">${icon('download')}PDF</button>`
-    : `<a class="btn btn-primary" style="height:36px;padding:0 12px" href="${esc(r.file)}" download="${esc(fileName(r))}" data-act="download" aria-label="Download ${esc(r.title)}">${icon('download')}PDF</a>`;
+    : `<a class="btn btn-primary" style="height:36px;padding:0 12px" href="${esc(r.file)}" download="${esc(fileName(r))}" data-act="download" aria-label="PDF — Download ${esc(r.title)}">${icon('download')}PDF</a>`;
 
   const stat = (kind, ic, n, word) =>
     `<span class="st st-${kind}" title="${n} ${word}">${icon(ic)}<b data-${kind}="__ID__">${fmtCount(n)}</b><span class="vh"> ${word}</span></span>`;
@@ -345,7 +357,7 @@
     el.chipsSubject.innerHTML = chip('All', '', allOf('subject')) + options('subject').map((id) => { const s = state.subjects.get(id); return chip(s.name, id, on('subject', id), s.accent); }).join('');
     el.chipsType.innerHTML = chip('All', '', allOf('type')) + options('type').map((t) => chip(t, t, on('type', t))).join('');
     el.chipsYear.innerHTML = chip('All', '', allOf('year')) + options('year').map((y) => chip(y, y, on('year', y))).join('');
-    el.sort.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.sort === state.sort));
+    syncSortUI();
     el.savedBtn.setAttribute('aria-pressed', state.savedOnly);
     // Badge row: only tiers that at least one paper currently shows
     const tierOpts = options('tier'), tierMeta = new Map((CFG.tiers || []).map((t) => [t.id, t]));
@@ -377,12 +389,19 @@
       box.addEventListener('touchcancel', () => resume(700), { passive: true });
       box.addEventListener('wheel', () => { pause(); resume(900); }, { passive: true });
     }
+    let inView = true, half = track.scrollWidth / 2, boxW = box.clientWidth;
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(() => { half = track.scrollWidth / 2; boxW = box.clientWidth; });
+      ro.observe(box); ro.observe(track);
+    }
+    if (window.IntersectionObserver) {
+      new IntersectionObserver((es) => { inView = es[0].isIntersecting; }, { rootMargin: '80px' }).observe(box);
+    }
     const SPEED = 38; // pixels per second
     const step = (ts) => {
       subjMarqueeRaf = requestAnimationFrame(step);
-      if (document.hidden || paused) { last = 0; return; }
-      const half = track.scrollWidth / 2;
-      if (half <= box.clientWidth) { last = 0; return; }
+      if (!inView || document.hidden || paused || document.documentElement.classList.contains('no-scroll')) { last = 0; return; }
+      if (half <= boxW) { last = 0; return; }
       if (!last) { last = ts; return; }
       const dt = Math.min(ts - last, 64) / 1000;
       last = ts;
@@ -403,7 +422,7 @@
       const items = state.res.filter((r) => r.subject === s.id);
       if (!items.length) return '';
       const code = [s.code, s.altCode].filter(Boolean).join(', ');
-      return `<button class="subj glass gh" type="button" data-subject="${esc(s.id)}" style="--accent:${esc(s.accent)}" title="${esc(code ? s.name + ' (Code ' + code + ')' : s.name)}" aria-label="${esc(s.name)}, ${plural(items.length, 'resource')}">
+      return `<button class="subj glass gh" type="button" data-subject="${esc(s.id)}" style="--accent:${esc(s.accent)}" title="${esc(code ? s.name + ' (Code ' + code + ')' : s.name)}" aria-label="${esc(s.name)} ${items.length} ${items.length === 1 ? 'resource' : 'resources'}">
         <i class="dot"></i><span class="name">${esc(s.name)}</span><span class="cnt">${items.length}</span>
       </button>`;
     }).filter(Boolean);
@@ -436,12 +455,19 @@
       box.addEventListener('touchcancel', () => resume(700), { passive: true });
       box.addEventListener('wheel', () => { pause(); resume(900); }, { passive: true });
     }
+    let inView = true, half = track.scrollWidth / 2, boxW = box.clientWidth;
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(() => { half = track.scrollWidth / 2; boxW = box.clientWidth; });
+      ro.observe(box); ro.observe(track);
+    }
+    if (window.IntersectionObserver) {
+      new IntersectionObserver((es) => { inView = es[0].isIntersecting; }, { rootMargin: '80px' }).observe(box);
+    }
     const SPEED = 28; // slightly gentler than subject pills so titles & buttons are easy to read
     const step = (ts) => {
       stripMarqueeRaf = requestAnimationFrame(step);
-      if (document.hidden || paused || state.recentExpanded) { last = 0; return; }
-      const half = track.scrollWidth / 2;
-      if (half <= box.clientWidth) { last = 0; return; }
+      if (!inView || document.hidden || paused || state.recentExpanded || document.documentElement.classList.contains('no-scroll')) { last = 0; return; }
+      if (half <= boxW) { last = 0; return; }
       if (!last) { last = ts; return; }
       const dt = Math.min(ts - last, 64) / 1000;
       last = ts;
@@ -487,10 +513,30 @@
     }
 
     const cards = items.map(miniHtml);
-    const dup = cards.map((h) => h.replace('<article ', '<article aria-hidden="true" ').replace(/<(a|button)/g, '<$1 tabindex="-1" '));
-    el.strip.innerHTML = `<div class="strip-track">${cards.join('')}${dup.join('')}</div>`;
+    // The cards are repeated once so the row can scroll round without a gap. Only do that when one set is wider
+    // than the strip; otherwise the repeats would just show up as duplicates next to the real cards.
+    el.strip.innerHTML = `<div class="strip-track">${cards.join('')}</div>`;
+    const track = el.strip.firstElementChild, cs = getComputedStyle(el.strip);
+    const room = el.strip.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    const fits = room > 0 && track.getBoundingClientRect().width <= room + 1;
+    state.stripFits = fits;
+    if (fits) { stopStripMarquee(); el.strip.scrollLeft = 0; return; }
+    // (?=[\s>]) so only real <a> and <button> tags match. The old pattern also matched the start of <article>,
+    // which turned every repeated card into a broken <a tabindex="-1" rticle ...> element.
+    const dup = cards.map((h) => h.replace('<article ', '<article aria-hidden="true" ').replace(/<(a|button)(?=[\s>])/g, '<$1 tabindex="-1"'));
+    track.insertAdjacentHTML('beforeend', dup.join(''));
     startStripMarquee();
   }
+  // a window resize can change whether the cards fit, so check again (only when the width changed)
+  let stripResizeT = 0;
+  addEventListener('resize', () => {
+    clearTimeout(stripResizeT);
+    stripResizeT = setTimeout(() => {
+      if (state.recentExpanded || !el.strip || !state.res || !state.res.length) return;
+      const w = el.strip.clientWidth; if (w === state.stripW) return; state.stripW = w;
+      renderStrip();
+    }, 200);
+  });
   if (el.recentToggle) {
     el.recentToggle.addEventListener('click', () => {
       state.recentExpanded = !state.recentExpanded;
@@ -594,8 +640,16 @@
     refreshSavedUI();
     if (state.savedOnly && state.byId.size) renderGrid();
   }
+  function syncSortUI() {
+    if (!el.sort) return;
+    const isSignedIn = !!(window.Account && window.Account.signedIn && window.Account.signedIn());
+    const unOpt = el.sort.querySelector('option[value="unattempted"]');
+    if (unOpt) unOpt.hidden = !isSignedIn;
+    if (!isSignedIn && state.sort === 'unattempted') state.sort = 'recent';
+    el.sort.value = state.sort;
+  }
   function applyPrefs(p) {
-    if (p && ['year', 'old', 'tier'].includes(p.sort) && p.sort !== state.sort) {
+    if (p && VALID_SORTS.includes(p.sort) && p.sort !== state.sort) {
       state.sort = p.sort;
       if (state.byId.size) { renderChips(); renderGrid(); }
     }
@@ -607,12 +661,10 @@
 
   /* ---------- downloads + counter ---------- */
   // Live counts always land after the grid's first render, which had to use 0 for every paper.
-  // A text patch (refreshCounts) is enough to fix what's on screen for most sorts, but Tier
-  // Rank's ORDER itself depends on download counts — for that one the grid has to be rebuilt,
-  // or papers stay stuck in whatever (wrong) order they first rendered in until something else
-  // happens to trigger a re-render (e.g. clicking the sort button again).
+  // Re-render the grid when the active sort order depends on downloads, exams or tier rank.
   function afterCounts() {
-    refreshCounts();
+    if (['downloads', 'exams', 'tier'].includes(state.sort) && state.byId.size) renderGrid();
+    else refreshCounts();
   }
   function afterActivity() {
     if (state.byId.size) { renderChips(); renderGrid(); renderStrip(); }
@@ -676,7 +728,7 @@
         C.watch(r.id);
         state.watching[r.id] = Math.max(1, (state.watching[r.id] || 0) + 1);
         refreshWatchingUI();
-        setTimeout(() => loadWatching(true), 1500);
+        setTimeout(() => loadWatching(false), 1500);
       }
     }
     if (r) {
@@ -696,7 +748,21 @@
     }
   });
   // Every click on a Download button counts: the number on screen goes up at once, and the saved copy of the counts follows.
+  async function fetchAndSavePdf(url, name) {
+    const res = await fetch(url, { headers: { 'X-Requested-By': 'icse-ui' } });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const blob = await res.blob();
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objUrl; a.download = name; a.style.display = 'none';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(objUrl), 60000);
+  }
+
   function download(r) {
+    if (!r || !r.file) return;
+    // Downloading needs a free account: guests get the sign-in card instead (the download resumes after sign-in)
+    if (window.Account && Account.gateDownload && Account.gateDownload(r, () => download(r))) return;
     toast('Download started');
     nudgeOnDownload();
     const c = CFG.counter;
@@ -708,6 +774,7 @@
       if (cache && cache.v) { cache.v[r.id] = (cache.v[r.id] || 0) + 1; store.set('icse:counts2', cache); }
       refreshCounts();
     }
+    fetchAndSavePdf(r.file, fileName(r)).catch(() => toast('Download failed — try again'));
   }
 
   /* ---------- report + share ---------- */
@@ -732,7 +799,8 @@
     const link = shareLink(r);
     el.shName.textContent = r.title;
     el.shLink.value = link;
-    el.shQr.innerHTML = qrSvg(link);
+    el.shQr.innerHTML = '';
+    window.ICSE_LOAD.qrcode().then(() => { if (state.shareFor === r && !el.dlg.hidden) el.shQr.innerHTML = qrSvg(link); }).catch(() => {});
     el.shReport.href = reportHref(r);
     el.shWa.href = 'https://wa.me/?text=' + encodeURIComponent(r.title + ' (ICSE Class 10)\n' + link);
     el.shNative.hidden = !navigator.share;
@@ -740,10 +808,12 @@
     if (el.dlg.parentNode !== host) host.appendChild(el.dlg);
     shareReturn = document.activeElement;
     el.dlg.hidden = false;
-    el.shCopy.focus();
+    document.documentElement.classList.add('no-scroll');
+    if (!(matchMedia && matchMedia('(pointer: coarse)').matches)) el.shCopy.focus();
   }
   function closeShare() {
     el.dlg.hidden = true; state.shareFor = null;
+    if (!Viewer.isOpen()) document.documentElement.classList.remove('no-scroll');
     if (shareReturn && shareReturn.focus) shareReturn.focus({ preventScroll: true });
   }
   el.shClose.addEventListener('click', closeShare);
@@ -799,6 +869,7 @@
   function cleanUrl() {
     const u = new URL(location.href);
     u.searchParams.delete('file'); u.searchParams.delete('page');
+    if (/^#page=\d+/i.test(u.hash)) u.hash = '';
     history.replaceState(null, '', u.pathname + (u.search || '') + u.hash);
   }
   function pageChanged(n) {
@@ -814,8 +885,16 @@
     if (!id) { if (Viewer.isOpen()) Viewer.close(); return; }
     const r = state.byId.get(id);
     if (!r) { toast('That file could not be found'); cleanUrl(); return; }
-    if (initial && !history.state) history.replaceState({ reader: false }, '', location.href);
-    Viewer.open(r, parseInt(p.get('page'), 10) || 0);
+    const hm = /^#page=(\d+)/i.exec(location.hash || '');
+    const startPage = parseInt(p.get('page'), 10) || (hm ? parseInt(hm[1], 10) : 0);
+    if (hm) {
+      const u = new URL(location.href); u.hash = '';
+      if (startPage > 1) u.searchParams.set('page', startPage);
+      history.replaceState(initial && !history.state ? { reader: false } : history.state, '', u.pathname + (u.search || ''));
+    } else if (initial && !history.state) {
+      history.replaceState({ reader: false }, '', location.href);
+    }
+    Viewer.open(r, startPage);
     if (p.get('exam') === '1') {   // ?file=ID&exam=1 opens the paper with the timer dialog
       const u = new URL(location.href); u.searchParams.delete('exam');
       history.replaceState(history.state, '', u);
@@ -876,9 +955,26 @@
     // Landing pages carry their starting filters in a JSON data block (an inline script would break the CSP)
     let seo = {};
     try { const el = document.getElementById('seo-preset'); if (el) seo = JSON.parse(el.textContent) || {}; } catch (e) { /* ignore */ }
-    const pre = Object.assign({}, seo);
-    ['subject', 'type', 'year'].forEach((k) => { if (p.get(k)) pre[k] = p.get(k); });
     const norm = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const pre = Object.assign({}, seo);
+    // Fallback for old/unbuilt clean URLs (e.g. /physics/2023/ from Google) served via root index.html without #seo-preset
+    if (!pre.subject && !pre.type && !pre.year) {
+      const segs = location.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+      for (const seg of segs) {
+        const ns = norm(decodeURIComponent(seg));
+        if (!ns) continue;
+        if (!pre.year && /^20\d{2}$/.test(ns)) { pre.year = ns; continue; }
+        if (!pre.subject) {
+          const hit = [...state.subjects.values()].find((x) => norm(x.id) === ns || norm(x.name) === ns);
+          if (hit) { pre.subject = hit.id; continue; }
+        }
+        if (!pre.type) {
+          const hit = state.types.find((t) => norm(t) === ns);
+          if (hit) { pre.type = hit; continue; }
+        }
+      }
+    }
+    ['subject', 'type', 'year'].forEach((k) => { if (p.get(k)) pre[k] = p.get(k); });
     const list = (v) => String(v).split(',').map((x) => x.trim()).filter(Boolean);
     if (pre.subject) {
       state.subject = list(pre.subject).map((v) => [...state.subjects.values()].find((x) => x.id === v || norm(x.name) === norm(v) || norm(x.id) === norm(v))).filter(Boolean).map((x) => x.id);
@@ -905,10 +1001,15 @@
     el.q.value = ''; renderChips(); renderGrid(); syncFiltersUrl();
   }
 
-  el.q.addEventListener('input', () => setQuery(el.q.value));
+  let qTimer = 0;
+  el.q.addEventListener('input', () => {
+    el.clear.hidden = !el.q.value;
+    clearTimeout(qTimer);
+    qTimer = setTimeout(() => setQuery(el.q.value), 120);
+  });
   el.form.addEventListener('submit', (e) => { e.preventDefault(); $('#library').scrollIntoView({ behavior: 'smooth' }); });
-  el.clear.addEventListener('click', () => setQuery('', true));
-  el.quick.addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) setQuery(b.dataset.q, true); });
+  el.clear.addEventListener('click', () => setQuery('', !(matchMedia && matchMedia('(pointer: coarse)').matches)));
+  el.quick.addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) setQuery(b.dataset.q, !(matchMedia && matchMedia('(pointer: coarse)').matches)); });
 
   function bindChips(node, key) {
     node.addEventListener('click', (e) => {
@@ -924,11 +1025,26 @@
   bindChips(el.chipsClass, 'cls'); bindChips(el.chipsSubject, 'subject');
   bindChips(el.chipsType, 'type'); bindChips(el.chipsYear, 'year'); bindChips(el.chipsTier, 'tier');
 
-  el.sort.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-sort]'); if (!b) return;
-    state.sort = b.dataset.sort; store.set('icse:sort', state.sort);
-    window.dispatchEvent(new CustomEvent('icse:pref', { detail: { key: 'sort', value: state.sort } }));   // account sync
-    renderChips(); renderGrid();
+  if (el.sort) {
+    el.sort.addEventListener('change', () => {
+      if (!VALID_SORTS.includes(el.sort.value)) return;
+      state.sort = el.sort.value; store.set('icse:sort', state.sort);
+      window.dispatchEvent(new CustomEvent('icse:pref', { detail: { key: 'sort', value: state.sort } }));   // account sync
+      renderChips(); renderGrid();
+    });
+  }
+  addEventListener('account:state', () => {
+    syncSortUI();
+    if (state.byId.size && (state.sort === 'unattempted' || state.sort === 'mine')) renderGrid();
+  });
+  addEventListener('account:data', (e) => {
+    syncSortUI();
+    if (!state.byId.size) return;
+    if (state.sort === 'mine' && e.detail && 'subjects' in e.detail) renderGrid();
+    if (state.sort === 'unattempted') renderGrid();
+  });
+  addEventListener('exam:history', () => {
+    if (state.byId.size && state.sort === 'unattempted') renderGrid();
   });
   function applyView() {
     el.grid.classList.toggle('is-list', state.view === 'list');
@@ -968,7 +1084,7 @@
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return; // let the browser open a new tab
         e.preventDefault(); openReader(r); break;
       case 'exam': e.preventDefault(); openReader(r, 0, true); break;
-      case 'download': download(r); break;           // native download proceeds
+      case 'download': e.preventDefault(); download(r); break;
       case 'save': toggleSave(r.id); break;
       case 'share': share(r); break;
       case 'reset': resetAll(); break;
@@ -984,13 +1100,17 @@
   });
 
   // Pointer glow
-  let px = 0, py = 0, raf = 0;
+  let px = 0, py = 0, pTarget = null, raf = 0;
   document.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'touch') return;
-    px = e.clientX; py = e.clientY;
-    const c = e.target.closest && e.target.closest('.gh');
-    if (c) { const r = c.getBoundingClientRect(); c.style.setProperty('--mx', e.clientX - r.left + 'px'); c.style.setProperty('--my', e.clientY - r.top + 'px'); }
-    if (!raf) raf = requestAnimationFrame(() => { raf = 0; el.spot.style.transform = `translate(${px}px, ${py}px)`; el.spot.classList.add('on'); });
+    if (e.pointerType === 'touch' || Viewer.isOpen()) return;
+    px = e.clientX; py = e.clientY; pTarget = e.target;
+    if (!raf) raf = requestAnimationFrame(() => {
+      raf = 0;
+      const c = pTarget && pTarget.closest && pTarget.closest('.gh');
+      if (c) { const r = c.getBoundingClientRect(); c.style.setProperty('--mx', (px - r.left) + 'px'); c.style.setProperty('--my', (py - r.top) + 'px'); }
+      el.spot.style.transform = `translate(${px}px, ${py}px)`;
+      el.spot.classList.add('on');
+    });
   }, { passive: true });
   document.addEventListener('pointerleave', () => el.spot.classList.remove('on'));
 
@@ -1229,6 +1349,7 @@
   function closeRequestDialog() {
     if (!reqDlgEl) return;
     reqDlgEl.hidden = true;
+    if (!(window.Viewer && Viewer.isOpen && Viewer.isOpen())) document.documentElement.classList.remove('no-scroll');
     if (reqReturn && reqReturn.focus && document.contains(reqReturn)) reqReturn.focus({ preventScroll: true });
   }
 
@@ -1331,11 +1452,12 @@
     if (d.parentNode !== host) host.appendChild(d);
     reqReturn = document.activeElement;
     d.hidden = false;
-    d.querySelector('[data-req-text]').focus();
+    document.documentElement.classList.add('no-scroll');
+    if (!(matchMedia && matchMedia('(pointer: coarse)').matches)) d.querySelector('[data-req-text]').focus();
   }
 
-  /* ---------- 3-minute timed exam prompt ---------- */
-  const EXAM_NUDGE_MS = 3 * 60 * 1000;
+  /* ---------- 4-minute timed exam prompt ---------- */
+  const EXAM_NUDGE_MS = 4 * 60 * 1000;
   let examPromptIv = 0, examPromptPaperId = null, examPromptElapsed = 0, examPromptLast = 0;
 
   function stopExamPromptTimer() {
@@ -1421,18 +1543,39 @@
     shareOpen: () => !el.dlg.hidden || reqDlgOpen() || !!(window.Exam && Exam.dialogOpen())
   };
 
-  /* ---------- exam countdown (edit data/exams.json) ----------
-     The time comes from the web server's clock (the HTTP Date header), not from the
-     visitor's device, so a wrong date or time on their phone or PC does not change it.
-     After that first reading it ticks with a monotonic timer, which also ignores clock changes. */
+  /* ---------- exam countdown stack (edit data/exams.json) ----------
+     Each exam renders as its own standalone glass countdown card inside a masked
+     scroll-snap viewport so the previous card's bottom and next card's top emerge
+     softly from the background. Time comes from the HTTP Date header (server clock). */
+  let examTimer = 0, examAbort = null, examHooked = false, examSig = '';
+  const readMySubjects = () => {
+    try {
+      const s = JSON.parse(localStorage.getItem('icse:subjects') || '[]');
+      return Array.isArray(s) ? s.filter((x) => typeof x === 'string') : [];
+    } catch (e) { return []; }
+  };
+
   async function loadExams() {
     const box = $('#exams'); if (!box) return;
+    if (!examHooked) {
+      examHooked = true;
+      addEventListener('account:data', (e) => {
+        if (!e.detail || !('subjects' in e.detail)) return;
+        const nextSig = readMySubjects().slice().sort().join(',');
+        if (nextSig !== examSig) loadExams();
+      });
+    }
+    if (examTimer) { clearInterval(examTimer); examTimer = 0; }
+    if (examAbort) examAbort.abort();
+    examAbort = new AbortController();
+    const sig = examAbort.signal;
     try {
       const t0 = performance.now();
       const r = await fetch('/data/exams.json?t=' + Date.now(), { cache: 'no-store' });
       const t1 = performance.now();
-      if (!r.ok) return;
+      if (!r.ok || sig.aborted) return;
       const d = await r.json();
+      if (sig.aborted) return;
 
       // Server time at the moment the response arrived (falls back to the device clock if the header is missing)
       let serverNow = Date.now();
@@ -1441,32 +1584,303 @@
       const now = () => serverNow + (performance.now() - t1);
 
       const tz = d.timezone || '+05:30';
-      const time = d.time || '00:00';
-      const target = Date.parse(`${d.date}T${time}:00${tz}`);
-      if (isNaN(target) || target <= now()) return;        // missing or already started: hide the strip
-
-      const [hh, mm] = time.split(':').map(Number);
-      const clock = `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'AM' : 'PM'}`;
-      const [y, m, dd] = String(d.date).split('-').map(Number);
-      const dateText = new Date(y, m - 1, dd).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-      $('#hExams').textContent = d.title || 'Board exams';
-      $('#examNext').innerHTML = `${esc(d.label || 'Starts')} <b>${esc(dateText)}</b>, ${esc(clock)}`;
-
-      const units = $('#examDays');
-      units.innerHTML = ['days', 'hours', 'mins', 'secs'].map((u) => `<div><b data-u="${u}">0</b><span>${u}</span></div>`).join('');
-      const cell = {}; units.querySelectorAll('[data-u]').forEach((n) => { cell[n.dataset.u] = n; });
-      box.hidden = false;
-
-      const pad = (n) => String(n).padStart(2, '0');
-      const tick = () => {
-        const left = Math.max(0, Math.floor((target - now()) / 1000));
-        if (left === 0) { box.hidden = true; clearInterval(timer); return; }
-        cell.days.textContent = Math.floor(left / 86400);
-        cell.hours.textContent = pad(Math.floor(left % 86400 / 3600));
-        cell.mins.textContent = pad(Math.floor(left % 3600 / 60));
-        cell.secs.textContent = pad(left % 60);
+      const nowMs = now();
+      const exDates = new Map();
+      (Array.isArray(d.papers) ? d.papers : []).forEach((p) => {
+        if (!p || !p.date || !Array.isArray(p.siteSubjects)) return;
+        const startMs = Date.parse(`${p.date}T${p.time || '10:15'}:00${tz}`);
+        if (isNaN(startMs)) return;
+        const rank = startMs > nowMs ? startMs : 9e15 + startMs;   // upcoming first, then completed
+        p.siteSubjects.forEach((sid) => {
+          const prev = exDates.get(sid);
+          if (prev === undefined || rank < prev) exDates.set(sid, rank);
+        });
+      });
+      state.examDates = exDates;
+      if (state.sort === 'soonest' && state.byId.size) renderGrid();
+      const fmtClock = (hm) => {
+        const [hh, mm] = String(hm || '00:00').split(':').map(Number);
+        return `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')}\u00a0${hh < 12 ? 'AM' : 'PM'}`;
       };
-      const timer = setInterval(tick, 1000);
+      const utcDay = (ds) => {
+        const [y, m, dd] = String(ds).split('-').map(Number);
+        return Date.UTC(y, m - 1, dd) / 86400000;
+      };
+      const parseDateParts = (ds) => {
+        const [y, m, dd] = String(ds).split('-').map(Number);
+        const dt = new Date(y, m - 1, dd);
+        return {
+          full: dt.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }),
+          fullLong: dt.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+        };
+      };
+      const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const pad = (n) => String(n).padStart(2, '0');
+
+      const stackEl = $('#examStack');
+      const subPanelEl = $('#examSubPanel');
+      const metaNoteEl = $('#examMetaNote');
+      if (!stackEl) return;
+      if (subPanelEl) { subPanelEl.hidden = true; subPanelEl.textContent = ''; }
+
+      const unitsHtml = () => ['days', 'hours', 'mins', 'secs'].map((u) => `<div><b data-u="${u}">0</b><span>${u}</span></div>`).join('');
+      const mySubs = readMySubjects();
+      examSig = mySubs.slice().sort().join(',');
+      const mySet = new Set(mySubs);
+      const basePapers = Array.isArray(d.papers) ? d.papers.filter((p) => p && p.date && p.show !== false) : [];
+      const filteredPapers = mySet.size
+        ? basePapers.filter((p) => Array.isArray(p.siteSubjects) && p.siteSubjects.some((sid) => mySet.has(sid)))
+        : basePapers;
+      const rawPapers = filteredPapers.length ? filteredPapers : basePapers;
+
+      // Legacy single-date fallback when data/exams.json has no papers array
+      if (!rawPapers.length) {
+        const time = d.time || '00:00';
+        const target = Date.parse(`${d.date}T${time}:00${tz}`);
+        if (isNaN(target) || target <= now()) return;
+        const clock = fmtClock(time);
+        const dateText = parseDateParts(d.date).fullLong;
+        stackEl.classList.add('is-single');
+        stackEl.innerHTML = `<article class="exam-card glass is-center">` +
+          `<div class="exam-main">` +
+          `<svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>` +
+          `<div><p class="exam-title">${esc(d.title || 'Board exams')}</p>` +
+          `<p class="exam-next">${esc(d.label || 'Starts')} <b>${esc(dateText)}</b>, ${esc(clock)}</p></div>` +
+          `<div class="exam-days" aria-hidden="true">${unitsHtml()}</div>` +
+          `</div></article>`;
+        const cell = {}; stackEl.querySelectorAll('[data-u]').forEach((n) => { cell[n.dataset.u] = n; });
+        box.hidden = false;
+        const tick = () => {
+          const left = Math.max(0, Math.floor((target - now()) / 1000));
+          if (left === 0) { box.hidden = true; clearInterval(timer); return; }
+          cell.days.textContent = Math.floor(left / 86400);
+          cell.hours.textContent = pad(Math.floor(left % 86400 / 3600));
+          cell.mins.textContent = pad(Math.floor(left % 3600 / 60));
+          cell.secs.textContent = pad(left % 60);
+        };
+        const timer = setInterval(tick, 1000);
+        tick();
+        return;
+      }
+
+      const papers = rawPapers
+        .map((p) => {
+          const writeTime = p.time || '10:15';
+          const readTime = p.reading || writeTime;
+          const parts = parseDateParts(p.date);
+          return Object.assign({}, p, {
+            parts,
+            writeClock: fmtClock(writeTime),
+            readClock: fmtClock(readTime),
+            seatClock: p.seatBy ? fmtClock(p.seatBy) : '',
+            startMs: Date.parse(`${p.date}T${writeTime}:00${tz}`),
+            readMs: Date.parse(`${p.date}T${readTime}:00${tz}`),
+            dayKey: utcDay(p.date)
+          });
+        })
+        .filter((p) => !isNaN(p.startMs))
+        .sort((a, b) => a.startMs - b.startMs)
+        .map((p, i, arr) => Object.assign(p, {
+          idx: i,
+          gap: i > 0 ? Math.max(0, Math.round(p.dayKey - arr[i - 1].dayKey) - 1) : -1
+        }));
+
+      if (!papers.length) return;
+
+      const total = papers.length;
+      const rm = d.rules && d.rules.readingMinutes ? d.rules.readingMinutes : 15;
+      const gapText = (g) => (g < 0 ? 'First exam' : g === 0 ? 'Next day' : `${g}d gap`);
+      const nextIndex = (t) => papers.findIndex((p) => p.startMs > t);
+
+      // Render each exam as a standalone countdown card matching the original glass banner
+      stackEl.innerHTML = papers.map((p, i) => {
+        const hasGroups = Array.isArray(p.groups) && p.groups.length > 0;
+        const subBtn = hasGroups
+          ? `<button type="button" class="exam-sub-btn" data-sub="${i}" aria-expanded="false" aria-controls="examSubPanel"><span>${esc(p.detail || 'Subjects')}</span><svg class="ic chev" aria-hidden="true"><use href="#i-down"/></svg></button>`
+          : '';
+        const dur = p.duration ? `<span class="exam-dur">· ${esc(p.duration)}</span>` : '';
+        return `<article class="exam-card glass" data-idx="${i}" aria-label="${esc(p.subject)} on ${esc(p.parts.full)}, ${esc(p.writeClock)}">` +
+          `<div class="exam-main">` +
+          `<svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>` +
+          `<div class="exam-copy">` +
+          `<p class="exam-title" data-eyebrow></p>` +
+          `<p class="exam-next"><b>${esc(p.subject)}</b> · ${esc(p.parts.full)}, ${esc(p.writeClock)}${dur}${subBtn}</p>` +
+          `</div>` +
+          `<div class="exam-days" data-days aria-hidden="true">${unitsHtml()}</div>` +
+          `<span class="exam-done" data-done hidden>Completed</span>` +
+          `</div></article>`;
+      }).join('');
+
+      const cards = [...stackEl.querySelectorAll('.exam-card')];
+      const meta = cards.map((card) => {
+        const cell = {};
+        card.querySelectorAll('[data-u]').forEach((n) => { cell[n.dataset.u] = n; });
+        return {
+          card,
+          eyebrow: card.querySelector('[data-eyebrow]'),
+          daysEl: card.querySelector('[data-days]'),
+          doneEl: card.querySelector('[data-done]'),
+          subBtn: card.querySelector('.exam-sub-btn'),
+          cell
+        };
+      });
+
+      let centerIdx = -1;
+      let openSubIdx = -1;
+      let activeIdx = -2;
+
+      const closeSubPanel = () => {
+        if (openSubIdx >= 0 && meta[openSubIdx] && meta[openSubIdx].subBtn) {
+          meta[openSubIdx].subBtn.setAttribute('aria-expanded', 'false');
+        }
+        openSubIdx = -1;
+        if (subPanelEl) { subPanelEl.hidden = true; subPanelEl.textContent = ''; }
+      };
+
+      const openSubPanel = (idx) => {
+        const p = papers[idx];
+        if (!subPanelEl || !p || !Array.isArray(p.groups) || !p.groups.length) return;
+        if (openSubIdx === idx) { closeSubPanel(); return; }
+        closeSubPanel();
+        openSubIdx = idx;
+        if (meta[idx] && meta[idx].subBtn) meta[idx].subBtn.setAttribute('aria-expanded', 'true');
+        subPanelEl.innerHTML = `<div class="exam-sub-head">` +
+          `<strong>${esc(p.subject)} · ${esc(p.parts.full)}</strong>` +
+          `<button type="button" class="ib exam-sub-close" aria-label="Close subjects list"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>` +
+          `</div>` +
+          p.groups.map((g) => `<div class="exam-sg"><span class="exam-sg-lbl">${esc(g.label)}</span>` +
+            `<div class="exam-sg-items">${g.items.map((name) => `<span>${esc(name)}</span>`).join('')}</div></div>`).join('');
+        subPanelEl.hidden = false;
+        const closeBtn = subPanelEl.querySelector('.exam-sub-close');
+        if (closeBtn) closeBtn.addEventListener('click', closeSubPanel);
+      };
+
+      const updateMetaNote = (idx) => {
+        if (!metaNoteEl) return;
+        const p = papers[idx];
+        if (!p) { metaNoteEl.hidden = true; return; }
+        metaNoteEl.textContent = `+${rm}\u00a0min reading (${p.readClock})` +
+          (p.seatClock ? ` · Seated by ${p.seatClock}` : '') +
+          ' · Scroll for more dates';
+        metaNoteEl.hidden = false;
+      };
+
+      const scrollToCard = (idx, smooth) => {
+        const m = meta[idx];
+        if (!m) return;
+        const targetTop = m.card.offsetTop - (stackEl.clientHeight - m.card.offsetHeight) / 2;
+        stackEl.scrollTo({ top: Math.max(0, targetTop), behavior: smooth && !reducedMotion() ? 'smooth' : 'auto' });
+      };
+
+      let scrollRaf = 0;
+      const syncCenter = () => {
+        scrollRaf = 0;
+        const mid = stackEl.scrollTop + stackEl.clientHeight / 2;
+        let best = 0, bestDist = Infinity;
+        meta.forEach((m, i) => {
+          const dist = Math.abs((m.card.offsetTop + m.card.offsetHeight / 2) - mid);
+          if (dist < bestDist) { bestDist = dist; best = i; }
+        });
+        if (best === centerIdx) return;
+        centerIdx = best;
+        meta.forEach((m, i) => { m.card.classList.toggle('is-center', i === best); });
+        if (openSubIdx >= 0 && openSubIdx !== best) closeSubPanel();
+        updateMetaNote(best);
+      };
+
+      stackEl.addEventListener('scroll', () => {
+        if (!scrollRaf) scrollRaf = requestAnimationFrame(syncCenter);
+      }, { passive: true, signal: sig });
+
+      stackEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.exam-sub-btn');
+        if (btn) {
+          const idx = Number(btn.dataset.sub);
+          if (idx !== centerIdx) scrollToCard(idx, true);
+          openSubPanel(idx);
+          return;
+        }
+        const card = e.target.closest('.exam-card');
+        if (!card) return;
+        const idx = Number(card.dataset.idx);
+        if (idx !== centerIdx) scrollToCard(idx, true);
+      }, { signal: sig });
+
+      stackEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && openSubIdx >= 0) { closeSubPanel(); return; }
+        if (e.key === 'ArrowDown' && centerIdx < total - 1) {
+          e.preventDefault();
+          scrollToCard(centerIdx + 1, true);
+        } else if (e.key === 'ArrowUp' && centerIdx > 0) {
+          e.preventDefault();
+          scrollToCard(centerIdx - 1, true);
+        }
+      }, { signal: sig });
+
+      addEventListener('resize', () => {
+        if (centerIdx >= 0 && !box.hidden) scrollToCard(centerIdx, false);
+      }, { passive: true, signal: sig });
+
+      const syncActive = (t, scrollNow) => {
+        const idx = nextIndex(t);
+        if (idx === activeIdx) return idx;
+        activeIdx = idx;
+
+        meta.forEach((m, i) => {
+          const p = papers[i];
+          const past = idx < 0 ? true : i < idx;
+          const isNext = i === idx;
+          m.card.classList.toggle('is-past', past);
+          m.card.classList.toggle('is-next', isNext);
+          m.daysEl.hidden = past;
+          m.doneEl.hidden = !past;
+          const tags = [isNext ? 'Next exam' : past ? 'Completed' : 'ICSE 2027'];
+          if (i > 0) tags.push(gapText(p.gap));
+          else tags.push('Exams begin');
+          tags.push(`${i + 1} of ${total}`);
+          m.eyebrow.textContent = tags.join(' · ');
+        });
+
+        if (scrollNow) {
+          const targetIdx = idx >= 0 ? idx : total - 1;
+          requestAnimationFrame(() => {
+            if (targetIdx > 0 && !reducedMotion()) {
+              scrollToCard(targetIdx - 1, false);
+              syncCenter();
+              requestAnimationFrame(() => scrollToCard(targetIdx, true));
+            } else {
+              scrollToCard(targetIdx, false);
+              syncCenter();
+            }
+          });
+        }
+        return idx;
+      };
+
+      const updateCountdowns = (t) => {
+        papers.forEach((p, i) => {
+          if (p.startMs <= t) return;
+          const target = p.readMs > t ? p.readMs : p.startMs;
+          const left = Math.max(0, Math.floor((target - t) / 1000));
+          const c = meta[i].cell;
+          c.days.textContent = Math.floor(left / 86400);
+          c.hours.textContent = pad(Math.floor(left % 86400 / 3600));
+          c.mins.textContent = pad(Math.floor(left % 3600 / 60));
+          c.secs.textContent = pad(left % 60);
+        });
+      };
+
+      box.hidden = false;
+      syncActive(now(), true);
+
+      const tick = () => {
+        if (sig.aborted) { clearInterval(examTimer); examTimer = 0; return; }
+        const t = now();
+        const idx = syncActive(t, true);
+        updateCountdowns(t);
+        if (idx < 0) { clearInterval(examTimer); examTimer = 0; }
+      };
+      examTimer = setInterval(tick, 1000);
       tick();
     } catch (e) { /* no countdown if the file is missing or invalid */ }
   }
@@ -1520,12 +1934,13 @@
     queue();
   }
 
+  
   /* ---------- init ---------- */
   (async function init() {
     $('#backLink').href = CFG.portfolioUrl;
     $('#notice').textContent = CFG.notice;
-    state.sort = store.get('icse:sort', 'year');
-    if (!['year', 'old', 'tier'].includes(state.sort)) state.sort = 'year'; // old saved choices (Newest, A to Z) no longer exist
+    state.sort = store.get('icse:sort', 'recent');
+    if (!VALID_SORTS.includes(state.sort)) state.sort = 'recent';
     renderQuick();
     if (!(await load())) return;
     readStartFilters();

@@ -348,23 +348,38 @@
   }
 
   /* ---------- dialog ---------- */
+  const isCoarse = () => !!(root.matchMedia && root.matchMedia('(pointer: coarse)').matches);
+  function syncExamLock(on) {
+    if (on) document.documentElement.classList.add('no-scroll');
+    else if (!(root.Viewer && root.Viewer.isOpen && root.Viewer.isOpen())) document.documentElement.classList.remove('no-scroll');
+  }
   function openDialog(build, cancel) {
     const host = root.Viewer && root.Viewer.fullscreenHost ? root.Viewer.fullscreenHost() : document.body;
     if (el.dlg.parentNode !== host) host.appendChild(el.dlg);
     lastFocus = document.activeElement;
     dlgToken++;
     el.card.textContent = '';
+    const xBtn = h('button', {
+      type: 'button', class: 'ib dlg-x', 'aria-label': 'Close dialog',
+      onclick: () => { if (cancelFn) cancelFn(); }
+    }, h('span', { 'aria-hidden': 'true', style: 'font-size:1.25rem;line-height:1' }, '\u00d7'));
     build(el.card);
+    el.card.append(xBtn);
     cancelFn = cancel || closeDialog;
     el.dlg.hidden = false;
-    const f = el.card.querySelector('[data-first]') || el.card.querySelector('button, input');
-    if (f) f.focus({ preventScroll: true });
+    syncExamLock(true);
+    if (!isCoarse()) {
+      const f = el.card.querySelector('[data-first]') || el.card.querySelector('button, input');
+      if (f) f.focus({ preventScroll: true });
+    }
   }
   function closeDialog() {
     el.dlg.hidden = true; el.card.textContent = ''; cancelFn = null; pending = null;
+    syncExamLock(false);
     if (lastFocus && lastFocus.focus && document.contains(lastFocus)) lastFocus.focus({ preventScroll: true });
     lastFocus = null;
   }
+  el.dlg.addEventListener('click', (e) => { if (e.target === el.dlg && cancelFn) cancelFn(); });
   document.addEventListener('keydown', (e) => {
     if (el.dlg.hidden) return;
     // stopImmediatePropagation: the reader has its own Escape handler on the same target, which must not also run

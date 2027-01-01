@@ -1,0 +1,13 @@
+{
+  "enabled": true,
+  "id": "notice-2027-02",
+  "tone": "success",
+  "message": "Happy New Year! I Hope You Succeed in ICSE 2027! Thanks for the support",
+  "linkText": "",
+  "linkUrl": "",
+  "startDate": "2026-12-31",
+  "startTime": "00:00",
+  "endDate": "2027-01-01",
+  "endTime": "23:59",
+  "dismissible": false
+}

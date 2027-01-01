@@ -68,6 +68,16 @@
       "Hindi Language",
       "Hindi Paper",
       "हिंदी"
+    ],
+    "robotics-ai": [
+      "Robotics and AI",
+      "Robotics",
+      "AI",
+      "Artificial Intelligence"
+    ],
+    "physical-education": [
+      "Phy Ed",
+      "PED"
     ]
   },
   "resourceKeywords": {
@@ -142,6 +152,18 @@
       "map pointing",
       "map marking",
       "geography maps"
+    ],
+    "All Chapterwise Question Banks": [
+      "question bank",
+      "important questions",
+      "QB",
+      "topic wise questions",
+      "practice questions",
+      "most important questions"
+    ],
+    "Formula Sheets": [
+      "chapter sheets",
+      "quick revision formulas"
     ]
   },
   "subjectKeywords": {
@@ -326,6 +348,7 @@
     "class 10 papers all subjects",
     "10th model papers 2027",
     "class 10 specimen paper 2027",
-    "10th board papers with solutions"
+    "10th board papers with solutions",
+    "ICSE Resources"
   ]
 }

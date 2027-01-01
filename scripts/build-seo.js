@@ -64,22 +64,27 @@ function main() {
   const live = (data.resources || []).filter((r) => !r.draft && subjects.has(r.subject));
   const classLabel = '10';
 
-  // ----- group resources into landing pages: any non-empty mix of subject / type / year -----
+  // ----- group resources into high-value hub landing pages (avoiding thin 1-2 file combinatorial pages) -----
+  const HUB_SHAPES = [['subject'], ['type'], ['year'], ['subject', 'type']];
   const pages = new Map();
   live.forEach((r) => {
     const s = subjects.get(r.subject);
     const seg = { subject: slug(s.name), type: slug(r.type), year: String(r.year) };
-    for (let mask = 1; mask < 8; mask++) {
-      const keys = ['subject', 'type', 'year'].filter((k, i) => mask & (1 << i));
+    HUB_SHAPES.forEach((keys) => {
       const url = '/' + keys.map((k) => seg[k]).join('/') + '/';
-      if (RESERVED.has(seg[keys[0]])) continue;
+      if (RESERVED.has(seg[keys[0]])) return;
       if (!pages.has(url)) pages.set(url, { url, subject: '', type: '', year: '', subjectId: '', items: [] });
       const g = pages.get(url);
       if (keys.includes('subject')) { g.subject = s.name; g.subjectId = s.id; }
       if (keys.includes('type')) g.type = r.type;
       if (keys.includes('year')) g.year = String(r.year);
       g.items.push(r);
-    }
+    });
+  });
+  // Drop thin (<3 resources) year or subject+type pages so Google only sees rich hubs
+  pages.forEach((g, url) => {
+    const isTopHub = (g.subject && !g.type && !g.year) || (g.type && !g.subject && !g.year);
+    if (!isTopHub && g.items.length < 3) pages.delete(url);
   });
   const byDate = (a, b) => String(b.added).localeCompare(String(a.added)) || a.title.localeCompare(b.title);
 
@@ -145,7 +150,7 @@ function main() {
       const crumbs = [['/', 'ICSE Resources'], [sSlug, subj], [tSlug, r.type], [ySlug, String(r.year)]].filter(([u]) => u === '/' || pages.has(u));
       const size = r.size_kb ? fmtSize(r.size_kb) : '', pg = r.pages ? `${r.pages} page${r.pages === 1 ? '' : 's'}` : '';
       const facts = [pg, size].filter(Boolean).join(', ');
-      const lead = `${one} for ICSE Class ${classLabel} ${subj}, ${r.year}.${facts ? ' ' + facts + ',' : ''} free to read online or download.`.replace(/\.\s+(\d)/, '. $1').replace(',,', ',');
+      const lead = `${one} for ICSE Class ${classLabel} ${subj}, ${r.year}.${facts ? ' ' + facts + ',' : ''} free to read online, free account to download.`.replace(/\.\s+(\d)/, '. $1').replace(',,', ',');
       const kinds = typeAliasesOf(r.type).slice(0, 3);
       const alsoLead = kinds.length ? ` Also searched as ${joinWords(kinds)}.` : '';
       const phrases = searchPhrases(r.subject, subj, r.type, r.year, 24);
@@ -179,11 +184,7 @@ function main() {
     <section>
       <h2>Details</h2>
       <dl class="paper-facts">${row('Class', classLabel)}${row('Subject', subj)}${row('Type', one)}${row('Year', String(r.year))}${row('Pages', r.pages ? String(r.pages) : '')}${row('File size', size)}${row('Format', 'PDF')}${row('Added', fmtDate(r.added))}</dl>
-    </section>${phrases.length ? `
-    <section>
-      <h2>Also searched as</h2>
-      <div class="paper-tags">${phrases.map((x) => `<span>${esc(x)}</span>`).join('')}</div>
-    </section>` : ''}${topics.length && !['Notes', 'Maps'].includes(r.type) ? `
+    </section>${topics.length && !['Notes', 'Maps'].includes(r.type) ? `
     <section>
       <h2>${esc(subj)} topics students look for</h2>
       <div class="paper-tags">${topics.map((x) => `<span>${esc(x)}</span>`).join('')}</div>
@@ -212,7 +213,7 @@ function main() {
       const ld = [
         { '@context': 'https://schema.org', '@type': 'LearningResource', name: heading, description: r.description || undefined, url: canon,
           educationalLevel: 'Class ' + classLabel, learningResourceType: r.type, about: subj, inLanguage: r.subject === 'hindi' ? 'hi' : 'en',
-          keywords: [...tags, ...phrases.slice(0, 8)].length ? [...tags, ...phrases.slice(0, 8)].join(', ') : undefined,
+          keywords: tags.length ? tags.join(', ') : undefined,
           datePublished: r.added, dateModified: r.updated || r.added, isAccessibleForFree: true, publisher: { '@type': 'Person', name: OWNER },
           isPartOf: { '@type': 'WebSite', name: 'ICSE Class 10 Resources', url: SITE + '/' },
           encoding: { '@type': 'MediaObject', contentUrl: abs(r.file), encodingFormat: 'application/pdf', contentSize: r.size_kb ? r.size_kb + ' KB' : undefined } },
@@ -254,7 +255,7 @@ function main() {
     if ((title + ' | ICSE Resources').length <= 70) title += ' | ICSE Resources';
     const names = [...g.items].sort(byDate).slice(0, 3).map((r) => tidy(r.title)).join('; ');
     const what = g.type ? (g.type === 'Previous Year Papers' ? (n === 1 ? 'previous year paper (PYQ, board question paper)' : 'previous year papers (PYQ, board question papers)') : lc(T)) : 'papers, notes and solutions';
-    const desc = trim(`Free ICSE Class ${classLabel} ${[subj, what, year].filter(Boolean).join(' ')} PDF${cisce ? ' as released by CISCE' : ''}. ${n} file${n === 1 ? '' : 's'}: ${names}. Read online or download, no sign up needed.`, 158);
+    const desc = trim(`Free ICSE Class ${classLabel} ${[subj, what, year].filter(Boolean).join(' ')} PDF${cisce ? ' as released by CISCE' : ''}. ${n} file${n === 1 ? '' : 's'}: ${names}. Read online with no sign up; a free account is needed to download.`, 158);
     const intro = `${n} free ICSE Class ${classLabel} ${[subj, g.type ? lc(T) : '', year].filter(Boolean).join(' ') || 'resource'}${g.type ? '' : n === 1 ? ' file' : ' files'} ` +
       `for the ICSE board exam. Read each PDF in your browser or download it.`;
     return { heading, title, desc, intro, T, n };
@@ -280,7 +281,7 @@ function main() {
     }
     const faq = [];
     const where = ['ICSE Class ' + classLabel, subj, type ? lc(w.T || type) : 'papers', year].filter(Boolean).join(' ');
-    faq.push([`Where can I download ${where} PDF?`, `Open any file on this page to read it online, or press Download to save the PDF. It is free and needs no account.`]);
+    faq.push([`Where can I download ${where} PDF?`, `Open any file on this page to read it online, or press Download to save the PDF. Reading needs no account; downloading needs a free account.`]);
     if (type === 'Specimen Papers' || type === 'Sample Papers') {
       const y = Number(year);
       faq.push([`Does the ${lc(singular(type))}${year ? ' ' + year : ''} include the marking scheme?`,
@@ -427,7 +428,7 @@ function main() {
     copy: `<div class="seo-copy"><h2>Free ICSE Class 10 papers, specimen papers, sample papers and notes</h2>` +
       `<p>One place for ICSE Class 10 (Class X) study material for the 2027 board exams: previous year board papers, CISCE specimen papers, sample papers, question banks, notes and solutions for English Language, English Literature, Hindi, History and Civics, Geography, Mathematics, Physics, Chemistry, Biology, Commercial Studies (Commerce), Computer Applications and Economic Applications.</p>` +
       (siteKeywords.length ? `<p>Students also search for: ${esc(joinWords(siteKeywords))}.</p>` : '') +
-      `<p>Read every PDF in your browser, download it free, or run a timed exam with a countdown, a beep and a score history. An account is optional and keeps your bookmarks, exam history and place in each paper on all your devices.</p>` +
+      `<p>Read every PDF in your browser, run a timed exam with a countdown, a beep and a score history, or sign in free to download. An account keeps your bookmarks, exam history and place in each paper on all your devices.</p>` +
       `<p>This is an independent library and is not affiliated with CISCE. Check the official CISCE website for the latest specimen papers and notifications.</p></div>`,
     ld: [
       { '@context': 'https://schema.org', '@type': 'WebSite', name: 'ICSE Class 10 Resources', url: SITE + '/',
@@ -445,7 +446,6 @@ function main() {
   urls.push({ loc: SITE + '/tos/', lm: '' });
   pages.forEach((g, url) => { if (!soloUrls.has(url)) urls.push({ loc: SITE + url, lm: latest(g.items) }); });
   if (paperPagesOk) live.forEach((r) => urls.push({ loc: SITE + paperUrls.get(r), lm: String(r.updated || r.added) }));
-  live.forEach((r) => urls.push({ loc: abs(r.file), lm: String(r.added) }));
   const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     urls.map((u) => `  <url><loc>${esc(u.loc)}</loc>${u.lm ? `<lastmod>${esc(u.lm)}</lastmod>` : ''}</url>`).join('\n') + '\n</urlset>\n';
   fs.writeFileSync(path.join(ROOT, 'sitemap.xml'), xml);

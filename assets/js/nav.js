@@ -110,10 +110,11 @@
       if (dragY > 0) { dragY = 0; panel.style.transform = ''; }
       return;
     }
+    if (e.cancelable) e.preventDefault();
     dragY = dy;
     panel.classList.add('dragging');
     panel.style.transform = `translate3d(0, ${dy}px, 0)`;
-  }, { passive: true });
+  }, { passive: false });
 
   const endDrag = () => {
     if (!dragging) return;

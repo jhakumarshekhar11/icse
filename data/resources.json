@@ -3,14 +3,14 @@
     {
       "id": "englishlang",
       "name": "English Language",
-      "accent": "#03b5a9",
+      "accent": "#3b82f6",
       "code": "011",
       "altCode": "ENG1"
     },
     {
       "id": "englishlit",
       "name": "English Literature",
-      "accent": "#fcd34d",
+      "accent": "#dc2626",
       "code": "012",
       "altCode": "ENG2"
     },
@@ -34,6 +34,13 @@
       "accent": "#0e8f33",
       "code": "523",
       "altCode": "SCI3"
+    },
+    {
+      "id": "commercialstudies",
+      "name": "Commercial Studies",
+      "accent": "#553b39",
+      "code": "631",
+      "altCode": "CST"
     },
     {
       "id": "maths",
@@ -64,25 +71,18 @@
       "altCode": "CTA"
     },
     {
-      "id": "hindi",
-      "name": "Hindi",
-      "accent": "#fcd34d",
-      "code": "051",
-      "altCode": "HIN"
-    },
-    {
-      "id": "commercialstudies",
-      "name": "Commercial Studies",
-      "accent": "#553b39",
-      "code": "631",
-      "altCode": "CST"
-    },
-    {
       "id": "economics",
       "name": "Economic Applications",
       "accent": "#b7410e",
       "code": "871",
       "altCode": "EAS"
+    },
+    {
+      "id": "hindi",
+      "name": "Hindi",
+      "accent": "#e07a2b",
+      "code": "051",
+      "altCode": "HIN"
     },
     {
       "id": "robotics-ai",
@@ -107,7 +107,8 @@
     "Maps",
     "Notes",
     "Solutions",
-    "All Chapterwise Question Banks"
+    "All Chapterwise Question Banks",
+    "Formula Sheets"
   ],
   "resources": [
     {
@@ -157,7 +158,7 @@
       "pages": 10,
       "size_kb": 89,
       "added": "2026-10-11",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen of Computer Applications 2024",
       "tags": [
@@ -167,7 +168,8 @@
         "applications"
       ],
       "minutes": 120,
-      "marks": 100
+      "marks": 100,
+      "msFrom": 0
     },
     {
       "id": "computer-2023-specimen-paper",
@@ -180,7 +182,7 @@
       "pages": 9,
       "size_kb": 209,
       "added": "2026-10-11",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Computer Applications 2023",
       "tags": [
@@ -190,7 +192,8 @@
         "applications"
       ],
       "minutes": 120,
-      "marks": 100
+      "marks": 100,
+      "msFrom": 0
     },
     {
       "id": "computer-2023-previous-year-paper",
@@ -335,7 +338,7 @@
       "pages": 9,
       "size_kb": 220,
       "added": "2026-10-11",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of English Language 2024",
       "tags": [
@@ -346,7 +349,8 @@
         "specimen papers"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "englishlang-2023-previous-year-paper",
@@ -467,7 +471,7 @@
       "pages": 8,
       "size_kb": 317,
       "added": "2026-10-11",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "rev": 2,
       "description": "Specimen Paper of English Language 2023",
@@ -478,7 +482,8 @@
         "paper"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "englishlang-2025-specimen-paper",
@@ -528,7 +533,7 @@
       "pages": 6,
       "size_kb": 225,
       "added": "2026-10-11",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen Paper of English Language 2026",
       "tags": [
@@ -538,7 +543,8 @@
         "paper"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "englishlang-2027-specimen-paper",
@@ -794,7 +800,7 @@
       "pages": 9,
       "size_kb": 290,
       "added": "2026-10-13",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen Paper of Geography 2023",
       "tags": [
@@ -803,7 +809,8 @@
         "geography"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "geography-2025-specimen-paper",
@@ -852,7 +859,7 @@
       "pages": 10,
       "size_kb": 174,
       "added": "2026-10-13",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Geography 2024. Covers monsoon, survey of india, map of india and natural vegetation.",
       "tags": [
@@ -873,7 +880,8 @@
         "water"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "geography-2026-specimen-paper",
@@ -990,7 +998,7 @@
       "pages": 10,
       "size_kb": 206,
       "added": "2026-10-13",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of History & Civics 2024",
       "tags": [
@@ -999,7 +1007,8 @@
         "history"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "history-2023-previous-year-paper",
@@ -1114,7 +1123,7 @@
       "pages": 8,
       "size_kb": 235,
       "added": "2026-10-13",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of History & Civics 2023",
       "tags": [
@@ -1123,7 +1132,8 @@
         "history"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "history-2025-specimen-paper",
@@ -1360,7 +1370,7 @@
       "pages": 12,
       "size_kb": 391,
       "added": "2026-10-13",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Physics 2023",
       "tags": [
@@ -1378,7 +1388,8 @@
         "current"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "physics-2025-specimen-paper",
@@ -1431,7 +1442,7 @@
       "pages": 13,
       "size_kb": 293,
       "added": "2026-10-13",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Physics 2024",
       "tags": [
@@ -1449,7 +1460,8 @@
         "temperature"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "physics-2026-specimen-paper",
@@ -1648,7 +1660,7 @@
       "pages": 10,
       "size_kb": 289,
       "added": "2026-10-13",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Chemistry 2023",
       "tags": [
@@ -1666,7 +1678,8 @@
         "solution"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "chemistry-2025-specimen-paper",
@@ -1717,7 +1730,7 @@
       "pages": 11,
       "size_kb": 106,
       "added": "2026-10-13",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Chemistry 2024",
       "tags": [
@@ -1735,7 +1748,8 @@
         "copper"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "chemistry-2026-specimen-paper",
@@ -1748,7 +1762,7 @@
       "pages": 20,
       "size_kb": 875,
       "added": "2026-10-13",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Chemistry 2026",
       "tags": [
@@ -1766,7 +1780,8 @@
         "oxide"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 16
     },
     {
       "id": "chemistry-2027-specimen-paper",
@@ -1935,7 +1950,7 @@
       "pages": 9,
       "size_kb": 239,
       "added": "2026-10-13",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Biology 2023",
       "tags": [
@@ -1953,7 +1968,8 @@
         "fruits"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "biology-2025-specimen-paper",
@@ -2008,7 +2024,7 @@
       "pages": 9,
       "size_kb": 157,
       "added": "2026-10-13",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Biology 2024",
       "tags": [
@@ -2026,7 +2042,8 @@
         "plant"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "biology-2026-specimen-paper",
@@ -2183,14 +2200,15 @@
       "pages": 10,
       "size_kb": 357,
       "added": "2026-10-13",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Hindi 2023.",
       "tags": [
         "sahitya sagar"
       ],
       "minutes": 180,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "maths-2026-previous-year-paper",
@@ -2325,7 +2343,7 @@
       "pages": 11,
       "size_kb": 301,
       "added": "2026-10-13",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Mathematics 2023",
       "tags": [
@@ -2343,7 +2361,8 @@
         "𝑥"
       ],
       "minutes": 180,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "maths-2025-specimen-paper",
@@ -2460,7 +2479,7 @@
       "pages": 12,
       "size_kb": 824,
       "added": "2026-10-13",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Mathematics 2024",
       "tags": [
@@ -2477,8 +2496,9 @@
         "number",
         "company"
       ],
-      "minutes": 150,
-      "marks": 80
+      "minutes": 180,
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "geography-2027-map",
@@ -2552,7 +2572,7 @@
       "pages": 10,
       "size_kb": 175,
       "added": "2026-10-14",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Economic Applications 2022",
       "tags": [
@@ -2570,7 +2590,8 @@
         "increase"
       ],
       "minutes": 60,
-      "marks": 50
+      "marks": 50,
+      "msFrom": 0
     },
     {
       "id": "economics-2022-specimen-paper-2",
@@ -2583,7 +2604,7 @@
       "pages": 5,
       "size_kb": 28,
       "added": "2026-10-14",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Economic Applications 2022",
       "tags": [
@@ -2596,7 +2617,8 @@
         "india"
       ],
       "minutes": 90,
-      "marks": 50
+      "marks": 50,
+      "msFrom": 0
     },
     {
       "id": "commercialstudies-2022-semester-1-specimen-paper",
@@ -2609,7 +2631,7 @@
       "pages": 10,
       "size_kb": 62,
       "added": "2026-10-14",
-      "updated": "2026-11-05",
+      "updated": "2027-01-01",
       "downloads": 0,
       "description": "Specimen paper of Commercial Studies 2022",
       "tags": [
@@ -2627,7 +2649,8 @@
         "safety"
       ],
       "minutes": 60,
-      "marks": 40
+      "marks": 40,
+      "msFrom": 0
     },
     {
       "id": "commercialstudies-2022-semester-2-specimen-paper",
@@ -2640,7 +2663,7 @@
       "pages": 6,
       "size_kb": 35,
       "added": "2026-10-14",
-      "updated": "2026-11-05",
+      "updated": "2027-01-01",
       "downloads": 0,
       "description": "Specimen paper of Commercial Studies 2022",
       "tags": [
@@ -2658,7 +2681,8 @@
         "cash"
       ],
       "minutes": 90,
-      "marks": 40
+      "marks": 40,
+      "msFrom": 0
     },
     {
       "id": "economics-2023-specimen-paper",
@@ -2671,7 +2695,7 @@
       "pages": 8,
       "size_kb": 237,
       "added": "2026-10-14",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Economic Applications.",
       "tags": [
@@ -2689,7 +2713,8 @@
         "competency based"
       ],
       "minutes": 120,
-      "marks": 100
+      "marks": 100,
+      "msFrom": 0
     },
     {
       "id": "commercialstudies-2023-specimen-paper",
@@ -2702,7 +2727,7 @@
       "pages": 6,
       "size_kb": 172,
       "added": "2026-10-14",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Commercial Studies.",
       "tags": [
@@ -2720,7 +2745,8 @@
         "competency based"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "commercialstudies-2024-specimen-paper",
@@ -2733,7 +2759,7 @@
       "pages": 7,
       "size_kb": 39,
       "added": "2026-10-14",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Commercial Studies 2024",
       "tags": [
@@ -2763,7 +2789,8 @@
         "competency based"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "economics-2024-specimen-paper",
@@ -2776,7 +2803,7 @@
       "pages": 10,
       "size_kb": 139,
       "added": "2026-10-14",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Economic Applications 2024",
       "tags": [
@@ -2806,7 +2833,8 @@
         "competency based"
       ],
       "minutes": 120,
-      "marks": 100
+      "marks": 100,
+      "msFrom": 0
     },
     {
       "id": "commercialstudies-2025-specimen-paper",
@@ -3594,7 +3622,7 @@
       "pages": 7,
       "size_kb": 35,
       "added": "2026-10-14",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Sample paper of Physics 2027. Covers lens, sound, pulley and echo.",
       "tags": [
@@ -3612,7 +3640,8 @@
         "tackle system"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "commercialstudies-2026-sample-paper",
@@ -3625,7 +3654,7 @@
       "pages": 6,
       "size_kb": 217,
       "added": "2026-10-14",
-      "updated": "2026-11-05",
+      "updated": "2027-01-01",
       "downloads": 0,
       "description": "Sample paper of Commercial Studies 2026. Covers insurance, advertising, marketing and e-commerce.",
       "tags": [
@@ -3643,7 +3672,8 @@
         "preference shares"
       ],
       "minutes": 120,
-      "marks": 80
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "economics-2027-sample-paper",
@@ -3656,7 +3686,7 @@
       "pages": 7,
       "size_kb": 330,
       "added": "2026-10-14",
-      "updated": "2026-11-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Sample paper of Economic Applications 2027",
       "tags": [
@@ -3674,7 +3704,8 @@
         "curve"
       ],
       "minutes": 120,
-      "marks": 100
+      "marks": 100,
+      "msFrom": 0
     },
     {
       "id": "englishlit-2027-note-5",
@@ -4524,64 +4555,6 @@
       ]
     },
     {
-      "id": "englishlang-2027-question-bank",
-      "title": "Grammer Question Bank",
-      "subject": "englishlang",
-      "class": "X",
-      "type": "Question Banks",
-      "year": 2027,
-      "file": "/pdfs/englishlang-2027-question-bank.pdf",
-      "pages": 26,
-      "size_kb": 286,
-      "added": "2026-10-20",
-      "updated": "2026-11-05",
-      "downloads": 0,
-      "description": "Question bank for English Language.",
-      "tags": [
-        "ran away",
-        "said",
-        "every day",
-        "late",
-        "never",
-        "unless",
-        "many times",
-        "serial order",
-        "teacher",
-        "sooner",
-        "well",
-        "phrase appropriate"
-      ]
-    },
-    {
-      "id": "englishlang-2027-solution",
-      "title": "Grammer Question Bank Answers",
-      "subject": "englishlang",
-      "class": "X",
-      "type": "Solutions",
-      "year": 2027,
-      "file": "/pdfs/englishlang-2027-solution.pdf",
-      "pages": 12,
-      "size_kb": 241,
-      "added": "2026-10-20",
-      "updated": "2026-11-05",
-      "downloads": 0,
-      "description": "Solutions for English Language 2027.",
-      "tags": [
-        "prepositions",
-        "ran away",
-        "join",
-        "verbs",
-        "rewrite",
-        "eng1",
-        "said",
-        "since",
-        "unless",
-        "late",
-        "never",
-        "sooner"
-      ]
-    },
-    {
       "id": "computer-2027-question-bank-3",
       "title": "ICSE Computer Applications Question Bank",
       "subject": "computer",
@@ -5312,7 +5285,7 @@
       "pages": 13,
       "size_kb": 83,
       "added": "2026-12-05",
-      "updated": "2026-12-05",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Physical Education 2024.",
       "tags": [
@@ -5330,7 +5303,8 @@
         "pass"
       ],
       "minutes": 120,
-      "marks": 100
+      "marks": 100,
+      "msFrom": 0
     },
     {
       "id": "physical-education-2025-specimen-paper",
@@ -5375,7 +5349,7 @@
       "pages": 7,
       "size_kb": 145,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Physics 2017. Covers force, specific heat capacity, echo and lens.",
       "tags": [
@@ -5391,7 +5365,10 @@
         "water",
         "mass",
         "energy"
-      ]
+      ],
+      "minutes": 120,
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "computer-2017-specimen-paper",
@@ -5404,7 +5381,7 @@
       "pages": 4,
       "size_kb": 73,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Computer Applications 2017. Covers java, array, constructor and switch case.",
       "tags": [
@@ -5421,7 +5398,8 @@
         "println",
         "number"
       ],
-      "minutes": 120
+      "minutes": 120,
+      "msFrom": 0
     },
     {
       "id": "economics-2017-specimen-paper",
@@ -5434,7 +5412,7 @@
       "pages": 3,
       "size_kb": 64,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Economic Applications 2017.",
       "tags": [
@@ -5443,7 +5421,9 @@
         "india",
         "discuss"
       ],
-      "minutes": 120
+      "minutes": 120,
+      "marks": 100,
+      "msFrom": 0
     },
     {
       "id": "physical-education-2017-specimen-paper",
@@ -5456,7 +5436,7 @@
       "pages": 9,
       "size_kb": 109,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Physical Education 2017.",
       "tags": [
@@ -5473,7 +5453,8 @@
         "umpire",
         "duties"
       ],
-      "minutes": 120
+      "minutes": 120,
+      "msFrom": 0
     },
     {
       "id": "biology-2017-specimen-paper",
@@ -5486,7 +5467,7 @@
       "pages": 8,
       "size_kb": 187,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Biology 2017. Covers chromosomes, cell division and reproductive system.",
       "tags": [
@@ -5503,7 +5484,8 @@
         "study",
         "neat"
       ],
-      "minutes": 120
+      "minutes": 120,
+      "msFrom": 0
     },
     {
       "id": "chemistry-2017-specimen-paper",
@@ -5516,7 +5498,7 @@
       "pages": 7,
       "size_kb": 130,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Chemistry 2017. Covers sulphuric acid, alkane, electrolysis and periodic table.",
       "tags": [
@@ -5533,7 +5515,9 @@
         "iron",
         "member"
       ],
-      "minutes": 120
+      "minutes": 120,
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "physical-education-2023-specimen-paper",
@@ -5546,7 +5530,7 @@
       "pages": 13,
       "size_kb": 293,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Physical Education 2023.",
       "tags": [
@@ -5563,7 +5547,8 @@
         "body",
         "change"
       ],
-      "minutes": 120
+      "minutes": 120,
+      "msFrom": 0
     },
     {
       "id": "englishlang-2017-previous-year-paper",
@@ -5634,7 +5619,7 @@
       "pages": 5,
       "size_kb": 343,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "PYQ of History & Civics 2017. Covers cabinet, parliament, high court and rajya sabha.",
       "tags": [
@@ -5651,7 +5636,8 @@
         "home rule",
         "muslim league"
       ],
-      "minutes": 120
+      "minutes": 120,
+      "marks": 80
     },
     {
       "id": "geography-2017-previous-year-paper",
@@ -6017,7 +6003,7 @@
       "pages": 5,
       "size_kb": 154,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "PYQ of History & Civics 2020. Covers president, lok sabha, supreme court and national movement.",
       "tags": [
@@ -6028,7 +6014,8 @@
         "quit india",
         "revolt of 1857"
       ],
-      "minutes": 120
+      "minutes": 120,
+      "marks": 80
     },
     {
       "id": "englishlang-2020-previous-year-paper",
@@ -6160,7 +6147,7 @@
       "pages": 5,
       "size_kb": 208,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "PYQ of History & Civics 2019. Covers high court, prime minister, national movement and council of ministers.",
       "tags": [
@@ -6171,7 +6158,8 @@
         "lok sabha",
         "supreme court"
       ],
-      "minutes": 120
+      "minutes": 120,
+      "marks": 80
     },
     {
       "id": "geography-2019-previous-year-paper",
@@ -6397,7 +6385,7 @@
       "pages": 10,
       "size_kb": 539,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Biology 2019. Covers chromosomes, reproductive system and cell division.",
       "tags": [
@@ -6408,7 +6396,8 @@
         "follow",
         "study"
       ],
-      "minutes": 120
+      "minutes": 120,
+      "msFrom": 0
     },
     {
       "id": "chemistry-2019-specimen-paper",
@@ -6421,7 +6410,7 @@
       "pages": 8,
       "size_kb": 331,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Chemistry 2019. Covers nitric acid, ammonia, hydrogen chloride and sulphuric acid.",
       "tags": [
@@ -6431,7 +6420,10 @@
         "sulphuric acid",
         "periodic table",
         "covalent compounds"
-      ]
+      ],
+      "minutes": 120,
+      "marks": 80,
+      "msFrom": 0
     },
     {
       "id": "commercialstudies-2019-specimen-paper",
@@ -6444,7 +6436,7 @@
       "pages": 4,
       "size_kb": 229,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Commercial Studies 2019. Covers insurance, advertising and e commerce.",
       "tags": [
@@ -6452,7 +6444,8 @@
         "advertising",
         "e commerce"
       ],
-      "minutes": 120
+      "minutes": 120,
+      "msFrom": 0
     },
     {
       "id": "physics-2018-specimen-paper",
@@ -6465,7 +6458,7 @@
       "pages": 5,
       "size_kb": 345,
       "added": "2026-12-07",
-      "updated": "2026-12-07",
+      "updated": "2026-12-31",
       "downloads": 0,
       "description": "Specimen paper of Physics 2018. Covers sound, lens, specific heat capacity and echo.",
       "tags": [
@@ -6476,7 +6469,101 @@
         "pulley",
         "latent heat"
       ],
-      "minutes": 120
+      "minutes": 120,
+      "marks": 80,
+      "msFrom": 0
+    },
+    {
+      "id": "englishlang-2027-question-bank",
+      "title": "ICSE English Grammar Question Bank 2027",
+      "subject": "englishlang",
+      "class": "X",
+      "type": "Question Banks",
+      "year": 2027,
+      "file": "/pdfs/englishlang-2027-question-bank-v2.pdf",
+      "pages": 37,
+      "size_kb": 1023,
+      "added": "2026-12-09",
+      "updated": "2026-12-09",
+      "downloads": 0,
+      "rev": 2,
+      "description": "Question bank for English Language with answer key. Covers transformation of sentences and other grammar portion",
+      "tags": [
+        "egin",
+        "stu den",
+        "tur ned",
+        "ecimen",
+        "child",
+        "wou nded",
+        "iend",
+        "xtr emel",
+        "orou ghl",
+        "dience lef",
+        "king",
+        "fini",
+        "transformation of sentences",
+        "answer key",
+        "ince",
+        "wou ldn"
+      ]
+    },
+    {
+      "id": "chemistry-2027-formula-sheet",
+      "title": "Mole Concept And Stoichiometry Formula Sheet",
+      "subject": "chemistry",
+      "class": "X",
+      "type": "Formula Sheets",
+      "year": 2027,
+      "file": "/pdfs/chemistry-2027-formula-sheet.pdf",
+      "pages": 5,
+      "size_kb": 220,
+      "added": "2026-12-13",
+      "updated": "2026-12-16",
+      "downloads": 0,
+      "description": "Formula Sheets for Chemistry 2027. Covers stoichiometry and mole concept.",
+      "tags": [
+        "molecular mass",
+        "atomic mass",
+        "stoichiometry",
+        "mole concept",
+        "vapour density",
+        "molecule",
+        "gram",
+        "molar mass",
+        "atomicity",
+        "molar volume",
+        "relative moles",
+        "chemical equation"
+      ]
+    },
+    {
+      "id": "biology-2027-note",
+      "title": "ICSE Biology Study Notes (2027 Syllabus)",
+      "subject": "biology",
+      "class": "X",
+      "type": "Notes",
+      "year": 2027,
+      "file": "/pdfs/biology-2027-note.pdf",
+      "pages": 10,
+      "size_kb": 285,
+      "added": "2026-12-24",
+      "updated": "2026-12-24",
+      "downloads": 0,
+      "description": "Notes for Biology. Covers blood, pollution, chromosomes and transpiration.",
+      "tags": [
+        "blood",
+        "water",
+        "pollution",
+        "chromosomes",
+        "transpiration",
+        "population",
+        "nervous system",
+        "photosynthesis",
+        "cranial capacity",
+        "mitosis",
+        "meiosis",
+        "reproductive system"
+      ]
     }
   ],
   "examDefaults": {
@@ -6589,22 +6676,22 @@
     },
     {
       "id": "gc",
-      "name": "Collector",
-      "min": 150,
+      "name": "Collector's Edition",
+      "min": 250,
       "color": "#4A4E69",
       "note": "You move through the most complex, cluttered past-year papers and effortlessly clear them out."
     },
     {
       "id": "steam",
       "name": "Superheated Steam",
-      "min": 175,
+      "min": 500,
       "color": "#E0FAFF",
       "note": "Carrying a massive amount of latent thermal energy, you are ready to power through any board exam."
     },
     {
       "id": "loop",
       "name": "while(true) { Centum(); }",
-      "min": 200,
+      "min": 1250,
       "color": "#FF3131",
       "note": "An infinite loop of absolute academic perfection that can never be stopped.",
       "code": true

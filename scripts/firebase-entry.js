@@ -11,7 +11,8 @@ import {
   applyActionCode, checkActionCode, verifyPasswordResetCode, confirmPasswordReset
 } from 'firebase/auth';
 import {
-  getFirestore, initializeFirestore, doc, setDoc, updateDoc, onSnapshot, serverTimestamp, deleteField, FieldPath
+  getFirestore, initializeFirestore, doc, collection, query, orderBy, limit, where,
+  getDoc, setDoc, updateDoc, deleteDoc, runTransaction, onSnapshot, serverTimestamp, deleteField, FieldPath
 } from 'firebase/firestore';
 
 window.ICSE_FB = {
@@ -21,5 +22,6 @@ window.ICSE_FB = {
   sendPasswordResetEmail, updateProfile, sendEmailVerification, updatePassword,
   reauthenticateWithCredential, EmailAuthProvider,
   applyActionCode, checkActionCode, verifyPasswordResetCode, confirmPasswordReset,
-  getFirestore, initializeFirestore, doc, setDoc, updateDoc, onSnapshot, serverTimestamp, deleteField, FieldPath
+  getFirestore, initializeFirestore, doc, collection, query, orderBy, limit, where,
+  getDoc, setDoc, updateDoc, deleteDoc, runTransaction, onSnapshot, serverTimestamp, deleteField, FieldPath
 };

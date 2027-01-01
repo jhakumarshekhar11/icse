@@ -1,0 +1,24 @@
+name: Hub Checks
+
+on:
+  pull_request:
+    branches: [website]
+  push:
+    branches: [website]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax check JS and Service Worker
+        run: |
+          node --check assets/js/account.js
+          node --check assets/js/acc.js
+          node --check assets/js/pwa.js
+          node --check sw.js
+      - name: Run Student Hub unit tests
+        run: node scripts/test-hub.js

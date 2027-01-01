@@ -22,15 +22,22 @@
     event: function (name, params) { gtag('event', name, params || {}); }
   };
   gtag('config', id, { anonymize_ip: true, allow_google_signals: false, allow_ad_personalization_signals: false });
-  var s = document.createElement('script');
-  s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(id);
-  document.head.appendChild(s);
+  function loadGtag() {
+    var s = document.createElement('script');
+    s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(id);
+    document.head.appendChild(s);
+  }
+  function scheduleGtag() {
+    if (window.requestIdleCallback) window.requestIdleCallback(loadGtag, { timeout: 1500 });
+    else setTimeout(loadGtag, 1500);
+  }
+  if (document.readyState === 'complete') scheduleGtag();
+  else window.addEventListener('load', scheduleGtag, { once: true });
 
   // One-time notice
   var KEY = 'icse:notice:stats';
-  try { if (localStorage.getItem(KEY) || localStorage.getItem('icse:is_admin') === '1') return; } catch (e) {}
+  try { if (localStorage.getItem(KEY)) return; } catch (e) {}
   function show() {
-    try { if (localStorage.getItem('icse:is_admin') === '1' || (window.Account && window.Account.isAdmin && window.Account.isAdmin())) return; } catch (e) {}
     var b = document.createElement('div');
     b.className = 'consent glass'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Visitor statistics notice');
     var p = document.createElement('p');
